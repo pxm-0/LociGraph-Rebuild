@@ -34,7 +34,9 @@ const DATA: DashboardData = {
 }
 
 describe("DashboardPage", () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
 
   it("renders the grid overview after load", async () => {
     mockLoad.mockResolvedValueOnce(DATA)
