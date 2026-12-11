@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import numpy as np
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from kernel.db.claim_concept_edges import ClaimConceptEdgeRepository
@@ -46,6 +47,32 @@ from kernel.planetarium_projection import (
 # explicit LIMIT rather than none, matching every other paginated repository
 # method here.
 MAX_ROWS_PER_CONCEPT = 10_000
+
+# Compared with started_at, not completed_at: a change made during a rebuild
+# counts as new, and a failed build is not retried until something changes.
+_STALE_SQL = """
+WITH newest AS (
+    SELECT GREATEST(
+        (SELECT max(created_at) FROM concepts),
+        (SELECT max(created_at) FROM claim_concept_edges),
+        (SELECT max(created_at) FROM contradictions),
+        (SELECT max(created_at) FROM revisions),
+        (SELECT max(created_at) FROM importance_signals WHERE target_type = 'concept'),
+        (SELECT max(sv.created_at) FROM semantic_vectors sv
+           JOIN claim_concept_edges cce ON cce.claim_id = sv.claim_id)
+    ) AS changed_at
+), built AS (
+    SELECT max(started_at) AS started_at FROM jobs WHERE job_type = 'project_planetarium'
+)
+SELECT EXISTS (SELECT 1 FROM concepts)
+   AND (built.started_at IS NULL OR newest.changed_at > built.started_at)
+FROM newest, built
+"""
+
+
+async def is_projection_stale(conn: AsyncConnection) -> bool:
+    """True when the current user's data is newer than the last started rebuild."""
+    return bool((await conn.execute(text(_STALE_SQL))).scalar_one())
 
 
 async def rebuild_planetarium(conn: AsyncConnection, user_id: str | UUID) -> list[PlanetaryNode]:
