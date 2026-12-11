@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 
 import pytest
@@ -268,3 +269,106 @@ async def test_node_detail_404s_when_concept_has_no_planetarium_data(client, see
     await _login(client)
     r = await client.get(f"/planetarium/nodes/{concept.id}/detail")
     assert r.status_code == 404
+
+
+async def _add_concept(user_id, name: str = "Iota") -> None:  # type: ignore[no-untyped-def]
+    from kernel.db.concepts import ConceptRepository
+
+    async with session(user_id) as conn:
+        await ConceptRepository(conn).create(
+            user_id=user_id, concept_name=name, concept_type="entity"
+        )
+
+
+@pytest.mark.asyncio
+async def test_refresh_requires_auth(client):  # type: ignore[no-untyped-def]
+    r = await client.post("/planetarium/refresh")
+    assert r.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_refresh_returns_null_without_concepts(client, seeded_user, _no_broker):  # type: ignore[no-untyped-def]
+    await _login(client)
+    r = await client.post("/planetarium/refresh")
+
+    assert r.status_code == 200
+    assert r.json() == {"job_id": None}
+    assert _no_broker == []
+
+
+@pytest.mark.asyncio
+async def test_refresh_enqueues_once_when_stale(client, seeded_user, _no_broker):  # type: ignore[no-untyped-def]
+    await _add_concept(seeded_user)
+    await _login(client)
+    first = await client.post("/planetarium/refresh")
+    second = await client.post("/planetarium/refresh")
+
+    assert first.json()["job_id"] is not None
+    assert first.json() == second.json()
+    assert len(_no_broker) == 1
+
+
+@pytest.mark.asyncio
+async def test_refresh_returns_null_after_rebuild(client, seeded_user, _no_broker):  # type: ignore[no-untyped-def]
+    await _add_concept(seeded_user)
+    async with session(seeded_user) as conn:
+        repo = JobRepository(conn)
+        job = await repo.create(seeded_user, "project_planetarium")
+        await repo.mark_running(job.id)
+        await repo.mark_completed(job.id)
+
+    await _login(client)
+    r = await client.post("/planetarium/refresh")
+
+    assert r.json() == {"job_id": None}
+    assert _no_broker == []
+
+
+@pytest.mark.asyncio
+async def test_concurrent_refresh_creates_one_job(client, seeded_user, _no_broker):  # type: ignore[no-untyped-def]
+    await _add_concept(seeded_user)
+    await _login(client)
+    first, second = await asyncio.gather(
+        client.post("/planetarium/refresh"), client.post("/planetarium/refresh")
+    )
+
+    assert first.json() == second.json()
+    assert len(_no_broker) == 1
+
+
+@pytest.mark.asyncio
+async def test_refresh_ignores_other_tenants(client, seeded_user, make_user, _no_broker):  # type: ignore[no-untyped-def]
+    other_user = await make_user()
+    await _add_concept(other_user)
+    async with session(other_user) as conn:
+        await JobRepository(conn).create(other_user, "project_planetarium")
+
+    await _login(client)
+    r = await client.post("/planetarium/refresh")
+
+    assert r.json() == {"job_id": None}
+    assert _no_broker == []
+
+
+@pytest.mark.asyncio
+async def test_refresh_marks_job_failed_when_enqueue_fails(  # type: ignore[no-untyped-def]
+    client, seeded_user, _no_broker, monkeypatch
+):
+    def _down(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise ConnectionError("redis down")
+
+    await _add_concept(seeded_user)
+    await _login(client)
+    with monkeypatch.context() as patch:
+        patch.setattr("backend.app.api.planetarium.project_planetarium.send", _down)
+        r = await client.post("/planetarium/refresh")
+
+    assert r.status_code == 503
+    async with session(seeded_user) as conn:
+        [job] = await JobRepository(conn).list(job_type="project_planetarium")
+    assert job.status == "failed"
+    assert job.started_at is None
+
+    retry = await client.post("/planetarium/refresh")
+    assert retry.json()["job_id"] not in (None, str(job.id))
+    assert len(_no_broker) == 1

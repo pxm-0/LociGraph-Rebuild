@@ -264,3 +264,64 @@ async def test_list_orders_newest_first_and_respects_limit(make_user):
 
     assert [j.id for j in limited] == [second.id]
     assert [j.id for j in all_jobs] == [second.id, first.id]
+
+
+async def _planetarium_job(conn, user_id, *, running: bool = False):  # type: ignore[no-untyped-def]
+    repo = JobRepository(conn)
+    job = await repo.create(user_id, "project_planetarium")
+    if running:
+        await repo.mark_running(job.id)
+    return job
+
+
+async def _age(conn, job_id) -> None:  # type: ignore[no-untyped-def]
+    await conn.execute(
+        text(
+            "UPDATE jobs SET created_at = now() - interval '31 minutes', "
+            "started_at = started_at - interval '31 minutes', "
+            "heartbeat_at = heartbeat_at - interval '31 minutes' WHERE id = :id"
+        ),
+        {"id": str(job_id)},
+    )
+
+
+async def _find_active(conn):  # type: ignore[no-untyped-def]
+    return await JobRepository(conn).find_active_job(
+        "project_planetarium", stale_after_seconds=1800
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("running", [False, True])
+async def test_find_active_job_returns_pending_and_running(make_user, running):
+    user_id = await make_user()
+    async with session(user_id) as conn:
+        job = await _planetarium_job(conn, user_id, running=running)
+        assert await _find_active(conn) == job.id
+
+
+@pytest.mark.asyncio
+async def test_find_active_job_ignores_completed_failed_and_other_types(make_user):
+    user_id = await make_user()
+    async with session(user_id) as conn:
+        repo = JobRepository(conn)
+        done = await _planetarium_job(conn, user_id, running=True)
+        await repo.mark_completed(done.id)
+        failed = await _planetarium_job(conn, user_id, running=True)
+        await repo.record_attempt(failed.id, "boom")
+        await repo.create(user_id, "embed_claims")
+        assert await _find_active(conn) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("running", [False, True])
+async def test_find_active_job_reclaims_dead_job(make_user, running):
+    user_id = await make_user()
+    async with session(user_id) as conn:
+        job = await _planetarium_job(conn, user_id, running=running)
+        await _age(conn, job.id)
+        assert await _find_active(conn) is None
+        reclaimed = await JobRepository(conn).get(job.id)
+    assert reclaimed is not None
+    assert reclaimed.status == "failed"
+    assert reclaimed.started_at is None
