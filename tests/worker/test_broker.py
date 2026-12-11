@@ -1,33 +1,30 @@
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
+import asyncio
+from contextlib import nullcontext
 
 import pytest
 
 from worker.broker import HEARTBEAT_TIMEOUT_MS, get_broker, run_actor
 
 
-async def _noop() -> None:
-    return None
+@pytest.mark.parametrize("error", [None, ValueError("boom")])
+def test_run_actor_disposes_engine_on_the_actors_own_loop(monkeypatch, error):
+    # asyncpg connections can only be closed on the loop that opened them.
+    loops = {}
 
+    async def actor() -> None:
+        loops["actor"] = asyncio.get_running_loop()
+        if error:
+            raise error
 
-async def _boom() -> None:
-    raise ValueError("boom")
+    async def fake_dispose() -> None:
+        loops["dispose"] = asyncio.get_running_loop()
 
-
-def test_run_actor_disposes_engine_after_success(monkeypatch):
-    fake_dispose = AsyncMock()
     monkeypatch.setattr("worker.broker.dispose_engine", fake_dispose)
-    run_actor(_noop())
-    fake_dispose.assert_called_once()
-
-
-def test_run_actor_disposes_engine_even_when_the_coroutine_raises(monkeypatch):
-    fake_dispose = AsyncMock()
-    monkeypatch.setattr("worker.broker.dispose_engine", fake_dispose)
-    with pytest.raises(ValueError, match="boom"):
-        run_actor(_boom())
-    fake_dispose.assert_called_once()
+    with pytest.raises(ValueError, match="boom") if error else nullcontext():
+        run_actor(actor())
+    assert loops["dispose"] is loops["actor"]
 
 
 def test_heartbeat_timeout_exceeds_extract_claims_time_limit():
