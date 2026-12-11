@@ -203,6 +203,44 @@ class JobRepository(BaseRepository):
         row = result.first()
         return row[0] if row else None
 
+    async def find_active_job(self, job_type: str, *, stale_after_seconds: int) -> UUID | None:
+        """Id of a pending/running job of `job_type`, reclaiming dead ones first.
+
+        For jobs with no source and no heartbeat after they start, so the
+        threshold is the actor's time limit. A dead running job loses its
+        started_at: a crash must not count as an attempt at the current data.
+        """
+        params = {"job_type": job_type, "seconds": stale_after_seconds}
+        await self.conn.execute(
+            text(
+                "UPDATE jobs SET status = 'failed', started_at = NULL, "
+                "error = 'auto-recovered: worker likely crashed or restarted' "
+                "WHERE job_type = :job_type AND status = 'running' "
+                "AND COALESCE(heartbeat_at, started_at) "
+                "< now() - make_interval(secs => :seconds)"
+            ),
+            params,
+        )
+        await self.conn.execute(
+            text(
+                "UPDATE jobs SET status = 'failed', "
+                "error = 'auto-recovered: message lost before a worker started it' "
+                "WHERE job_type = :job_type AND status = 'pending' "
+                "AND created_at < now() - make_interval(secs => :seconds)"
+            ),
+            params,
+        )
+        row = (
+            await self.conn.execute(
+                text(
+                    "SELECT id FROM jobs WHERE job_type = :job_type "
+                    "AND status IN ('pending', 'running') LIMIT 1"
+                ),
+                {"job_type": job_type},
+            )
+        ).first()
+        return row[0] if row else None
+
     async def count_by_statuses(self, statuses: builtins.list[str]) -> int:
         if not statuses:
             return 0
