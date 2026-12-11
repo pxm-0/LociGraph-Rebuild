@@ -74,7 +74,8 @@ def project_concepts(
         reducer = umap.UMAP(
             n_components=3, random_state=UMAP_RANDOM_STATE, n_neighbors=n_neighbors
         )
-        coords = reducer.fit_transform(matrix)
+        # UMAP returns float32, whose rounding can push scaled points past `radius`.
+        coords = reducer.fit_transform(matrix).astype(np.float64)
         centered = coords - coords.mean(axis=0)
         max_dist = float(np.max(np.linalg.norm(centered, axis=1)))
         if max_dist > 0:
