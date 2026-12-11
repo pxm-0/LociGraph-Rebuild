@@ -363,6 +363,12 @@ job-polling pattern used elsewhere in the app). This is the first
 full-bleed page in the app — `AppChrome` skips its usual content padding
 for this one route.
 
+Opening the page also calls `POST /planetarium/refresh`, which queues a
+rebuild only if a concept, claim link, contradiction, revision, concept pin or
+embedding is newer than the last one. The current view stays up while it runs.
+A failed rebuild is not retried until the data changes, and deletions do not
+trigger one; the Rebuild button covers both.
+
 ---
 
 ## Project Layout

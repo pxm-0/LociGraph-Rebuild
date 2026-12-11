@@ -492,6 +492,13 @@ export async function rebuildPlanetarium(): Promise<{ jobId: string; status: str
   return { jobId: d.job_id, status: d.status }
 }
 
+export async function refreshPlanetarium(): Promise<{ jobId: string | null }> {
+  const r = await req("/planetarium/refresh", { method: "POST" })
+  if (!r.ok) throw await readError(r, "refreshPlanetarium failed")
+  const d = await r.json()
+  return { jobId: d.job_id }
+}
+
 function toContradiction(d: Record<string, unknown>): Contradiction {
   return {
     id: String(d.id),

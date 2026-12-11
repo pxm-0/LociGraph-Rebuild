@@ -65,6 +65,11 @@ test("shows the job's error message when the rebuild job fails", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("boom")
 })
 
+test("is disabled and reads Updating while an automatic refresh runs", () => {
+  render(<RebuildButton onRebuildComplete={vi.fn()} isUpdating />)
+  expect(screen.getByRole("button", { name: /updating/i })).toBeDisabled()
+})
+
 test("disables the button while a rebuild is running", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   mockRebuild.mockResolvedValueOnce({ jobId: "job-1", status: "pending" })

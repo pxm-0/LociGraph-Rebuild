@@ -1,44 +1,38 @@
 "use client"
 
-import { useCallback, useState } from "react"
-import { getJob, rebuildPlanetarium } from "@/lib/api"
-
-const TERMINAL_JOB_STATUSES = new Set(["completed", "failed"])
-const POLL_INTERVAL_MS = 1200
+import { useEffect, useRef, useState } from "react"
+import { rebuildPlanetarium } from "@/lib/api"
+import { watchJob } from "@/lib/watchJob"
 
 interface RebuildButtonProps {
   onRebuildComplete: () => void
+  /** An automatic refresh is already running. */
+  isUpdating?: boolean
 }
 
-export function RebuildButton({ onRebuildComplete }: RebuildButtonProps) {
+export function RebuildButton({ onRebuildComplete, isUpdating = false }: RebuildButtonProps) {
   const [isRunning, setIsRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const abortRef = useRef(new AbortController())
 
-  const watchJob = useCallback(
-    async (jobId: string) => {
-      let active = true
-      while (active) {
-        await new Promise((resolve) => window.setTimeout(resolve, POLL_INTERVAL_MS))
-        const job = await getJob(jobId)
-        if (TERMINAL_JOB_STATUSES.has(job.status)) {
-          active = false
-          if (job.status === "failed") {
-            setError(job.error ?? "Planetarium rebuild failed")
-          } else {
-            onRebuildComplete()
-          }
-        }
-      }
-    },
-    [onRebuildComplete]
-  )
+  useEffect(() => {
+    // Created here too so a strict-mode remount gets a live controller.
+    const controller = new AbortController()
+    abortRef.current = controller
+    return () => controller.abort()
+  }, [])
 
   async function startRebuild() {
     setError(null)
     setIsRunning(true)
     try {
       const result = await rebuildPlanetarium()
-      await watchJob(result.jobId)
+      const job = await watchJob(result.jobId, abortRef.current.signal)
+      if (job?.status === "failed") {
+        setError(job.error ?? "Planetarium rebuild failed")
+      } else if (job !== null) {
+        onRebuildComplete()
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to trigger rebuild")
     } finally {
@@ -50,10 +44,10 @@ export function RebuildButton({ onRebuildComplete }: RebuildButtonProps) {
     <div className="space-y-2">
       <button
         onClick={startRebuild}
-        disabled={isRunning}
+        disabled={isRunning || isUpdating}
         className="rounded-hearth border border-hairline bg-surface px-4 py-2 text-sm text-ink hover:bg-surface-hover disabled:opacity-50"
       >
-        {isRunning ? "Rebuilding…" : "Rebuild Planetarium"}
+        {isUpdating ? "Updating…" : isRunning ? "Rebuilding…" : "Rebuild Planetarium"}
       </button>
       {error !== null && (
         <div
