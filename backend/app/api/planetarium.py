@@ -49,13 +49,25 @@ def _serialize(node: PlanetaryNode, concept: Concept | None) -> dict[str, Any]:
     }
 
 
+async def _enqueue_rebuild(user_id: str, job_id: str) -> None:
+    try:
+        project_planetarium.send(user_id, job_id)
+    except Exception:
+        message = "could not queue the rebuild"
+        logger.exception("%s: job %s", message, job_id)
+        # Left pending, this job would block every refresh until it expired.
+        async with session(user_id) as conn:
+            await JobRepository(conn).record_attempt(job_id, error=message)
+        raise HTTPException(status_code=503, detail=message) from None
+
+
 @router.post("/planetarium/rebuild", status_code=202)
 async def rebuild_planetarium_endpoint(
     user_id: str = Depends(get_current_user),
 ) -> dict[str, Any]:
     async with session(user_id) as conn:
         job = await JobRepository(conn).create(user_id, "project_planetarium")
-    project_planetarium.send(user_id, str(job.id))
+    await _enqueue_rebuild(user_id, str(job.id))
     return {"job_id": str(job.id), "status": "pending"}
 
 
@@ -81,15 +93,7 @@ async def refresh_planetarium_endpoint(
             return {"job_id": None}
         job = await jobs.create(user_id, "project_planetarium")
 
-    try:
-        project_planetarium.send(user_id, str(job.id))
-    except Exception:
-        message = "could not queue the rebuild"
-        logger.exception("%s: job %s", message, job.id)
-        # Left pending, this job would block every refresh until it expired.
-        async with session(user_id) as conn:
-            await JobRepository(conn).record_attempt(job.id, error=message)
-        raise HTTPException(status_code=503, detail=message) from None
+    await _enqueue_rebuild(user_id, str(job.id))
     return {"job_id": str(job.id)}
 
 

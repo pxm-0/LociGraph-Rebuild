@@ -372,3 +372,20 @@ async def test_refresh_marks_job_failed_when_enqueue_fails(  # type: ignore[no-u
     retry = await client.post("/planetarium/refresh")
     assert retry.json()["job_id"] not in (None, str(job.id))
     assert len(_no_broker) == 1
+
+
+@pytest.mark.asyncio
+async def test_rebuild_marks_job_failed_when_enqueue_fails(  # type: ignore[no-untyped-def]
+    client, seeded_user, monkeypatch
+):
+    def _down(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise ConnectionError("redis down")
+
+    monkeypatch.setattr("backend.app.api.planetarium.project_planetarium.send", _down)
+    await _login(client)
+    r = await client.post("/planetarium/rebuild")
+
+    assert r.status_code == 503
+    async with session(seeded_user) as conn:
+        [job] = await JobRepository(conn).list(job_type="project_planetarium")
+    assert job.status == "failed"

@@ -14,7 +14,7 @@ no longer has to press Rebuild. See
 | How much change | One new item is enough. No setting. |
 | Age alone | Never triggers a rebuild, even though brightness drifts with age. |
 | While rebuilding | Show the current view, say it is updating, reload when done. |
-| After a failure | No automatic retry until something new changes. The button still works. |
+| After a failure | Opening the page starts nothing new until something changes. The worker's existing retries and healing still run. The button still works. |
 
 ## Staleness rule
 
@@ -59,7 +59,8 @@ If the message cannot be sent, the new job is marked failed (never started) and
 the call returns 503, so the next visit tries again.
 
 A separate POST keeps `GET /planetarium/nodes` free of side effects and its
-response shape unchanged. `POST /planetarium/rebuild` is unchanged.
+response shape unchanged. `POST /planetarium/rebuild` keeps its request and
+response, and now handles a failed send the same way.
 
 ### Dead jobs
 
@@ -110,7 +111,13 @@ today, so the work adds a frontend CI job.
 - Deletions (for example a purged source) add no rows, so they do not trigger a
   rebuild. The button covers it.
 - A job queued for more than 30 minutes behind other work is treated as lost,
-  which can cost one extra rebuild.
+  and each visit after that can queue another duplicate.
+- A dead job is reclaimed only on the next page load, so an open tab keeps
+  showing "Updating…" until then.
+- A new rebuild can overlap a failed one's pending retry (or a manual press);
+  one may fail on the unique node constraint and retry.
+- A write whose transaction began before a rebuild started but committed after
+  it read is not counted until something else changes.
 
 ## Out of scope
 

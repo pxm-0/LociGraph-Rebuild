@@ -366,8 +366,9 @@ for this one route.
 Opening the page also calls `POST /planetarium/refresh`, which queues a
 rebuild only if a concept, claim link, contradiction, revision, concept pin or
 embedding is newer than the last one. The current view stays up while it runs.
-A failed rebuild is not retried until the data changes, and deletions do not
-trigger one; the Rebuild button covers both.
+Once a rebuild has failed through the worker's own retries, opening the page
+does not start another until the data changes. Deletions do not trigger one
+either; the Rebuild button covers both.
 
 ---
 
