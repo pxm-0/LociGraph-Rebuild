@@ -139,6 +139,10 @@ Copy `.env.example` to `.env` and fill in real values for production.
 | `CUSTODIAN_MAX_MESSAGES_PER_SESSION` | no | Messages allowed per chat session before it auto-ends (default: `100`) |
 | `COOKIE_SECURE` | no | Set `true` in production (HTTPS only cookies) |
 
+The extraction, contradiction, revision and Custodian models are defaults. Each user can pick
+another model for any of them on the Settings page; the choices offered are listed in
+`kernel/ai/model_choice.py`.
+
 ---
 
 ## Running Tests

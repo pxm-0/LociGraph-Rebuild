@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import os
 
+import httpx
 import pytest
+from openai import AuthenticationError
 from sqlalchemy import text
 
 from kernel.db.claims import ClaimRepository
@@ -147,3 +149,30 @@ async def test_search_never_returns_another_tenants_claims(
 async def test_search_requires_auth(client):  # type: ignore[no-untyped-def]
     r = await client.get("/search", params={"q": "anything"})
     assert r.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_search_says_when_the_key_is_missing(client, seeded_user, monkeypatch):  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("ACTIVE_AI_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    await _login(client)
+    r = await client.get("/search", params={"q": "anything"})
+    assert r.status_code == 409
+    assert "OPENAI_API_KEY is required" in r.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_search_says_when_the_key_is_refused_without_quoting_it(
+    client, seeded_user, monkeypatch  # type: ignore[no-untyped-def]
+):
+    class _Refused:
+        async def embed(self, texts):  # type: ignore[no-untyped-def]
+            response = httpx.Response(401, request=httpx.Request("POST", "https://example.test"))
+            raise AuthenticationError("bad key: quoted-part", response=response, body=None)
+
+    monkeypatch.setattr("backend.app.api.search.get_embedder", lambda settings: _Refused())
+    await _login(client)
+    r = await client.get("/search", params={"q": "anything"})
+    assert r.status_code == 409
+    assert "refused" in r.json()["detail"]
+    assert "quoted-part" not in r.text

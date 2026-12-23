@@ -1,15 +1,18 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { expect, vi, describe, it, beforeEach } from "vitest"
-import { ThemeProvider } from "@/lib/theme"
-import type { Claim, Concept, Revision } from "@/lib/types"
-import ConceptDetailPage from "./page"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { Revision } from "@/lib/types"
+import { makeClaim, makeConcept, makeContradiction } from "@/test/fixtures"
+import ConceptPage from "./page"
 
 vi.mock("@/lib/api", () => ({
   getConcept: vi.fn(),
-  getConceptClaims: vi.fn().mockResolvedValue([]),
-  getConceptRevisions: vi.fn().mockResolvedValue([]),
+  getConceptClaims: vi.fn(),
+  getConceptRevisions: vi.fn(),
   createConceptRevision: vi.fn(),
+  listContradictions: vi.fn(),
+  classifyContradiction: vi.fn(),
+  listSources: vi.fn().mockResolvedValue([]),
 }))
 
 import {
@@ -17,42 +20,8 @@ import {
   getConcept,
   getConceptClaims,
   getConceptRevisions,
+  listContradictions,
 } from "@/lib/api"
-const mockGetConcept = vi.mocked(getConcept)
-const mockGetConceptClaims = vi.mocked(getConceptClaims)
-const mockGetConceptRevisions = vi.mocked(getConceptRevisions)
-const mockCreateConceptRevision = vi.mocked(createConceptRevision)
-
-function makeConcept(overrides: Partial<Concept> = {}): Concept {
-  return {
-    id: "concept-1",
-    conceptName: "Careful Plans",
-    conceptType: "idea",
-    description: "Original description.",
-    status: "active",
-    createdAt: "2024-05-12T14:32:01Z",
-    claimCount: 2,
-    ...overrides,
-  }
-}
-
-function makeClaim(overrides: Partial<Claim> = {}): Claim {
-  return {
-    id: "claim-1",
-    sourceId: "src-1",
-    observationId: "obs-1",
-    claimText: "The user prefers small careful plans.",
-    claimType: "preference",
-    assertionType: "perception",
-    confidence: 0.9,
-    extractionMethod: "llm",
-    modelName: null,
-    promptVersion: null,
-    status: "proposed",
-    createdAt: "2024-05-12T14:32:01Z",
-    ...overrides,
-  }
-}
 
 function makeRevision(overrides: Partial<Revision> = {}): Revision {
   return {
@@ -68,86 +37,83 @@ function makeRevision(overrides: Partial<Revision> = {}): Revision {
   }
 }
 
-function renderPage() {
-  return render(
-    <ThemeProvider>
-      <ConceptDetailPage params={{ id: "concept-1" }} />
-    </ThemeProvider>,
-  )
-}
+const renderPage = () => render(<ConceptPage params={{ id: "concept-1" }} />)
 
-describe("ConceptDetailPage", () => {
+describe("ConceptPage", () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    mockGetConceptClaims.mockResolvedValue([])
-    mockGetConceptRevisions.mockResolvedValue([])
+    vi.mocked(getConcept).mockReset().mockResolvedValue(makeConcept())
+    vi.mocked(getConceptClaims).mockReset().mockResolvedValue([])
+    vi.mocked(getConceptRevisions).mockReset().mockResolvedValue([])
+    vi.mocked(listContradictions).mockReset().mockResolvedValue([])
+    vi.mocked(createConceptRevision).mockReset()
   })
 
-  it("shows the concept's name, description, claims, and revision history", async () => {
-    mockGetConcept.mockResolvedValueOnce(makeConcept())
-    mockGetConceptClaims.mockResolvedValueOnce([makeClaim()])
-    mockGetConceptRevisions.mockResolvedValueOnce([makeRevision()])
+  it("keeps reality and perception apart", async () => {
+    vi.mocked(getConceptClaims).mockResolvedValue([
+      makeClaim({ id: "a", claimText: "It happened.", assertionType: "reality" }),
+      makeClaim({ id: "b", claimText: "It felt long.", assertionType: "perception" }),
+      makeClaim({ id: "c", claimText: "It meant a change.", assertionType: "interpretation" }),
+    ])
+    renderPage()
+    await screen.findByText("It happened.")
+
+    const reality = within(screen.getByRole("region", { name: "Reality" }))
+    const perception = within(screen.getByRole("region", { name: "Perception" }))
+    expect(reality.getByText("It happened.")).toBeInTheDocument()
+    expect(reality.queryByText("It felt long.")).not.toBeInTheDocument()
+    expect(perception.getByText("It felt long.")).toBeInTheDocument()
+    expect(perception.getByText("It meant a change.")).toBeInTheDocument()
+  })
+
+  it("shows contradictions and past descriptions", async () => {
+    vi.mocked(getConceptRevisions).mockResolvedValue([makeRevision()])
+    vi.mocked(listContradictions).mockResolvedValue([makeContradiction()])
     renderPage()
 
-    await waitFor(() => {
-      expect(screen.getByText("Careful Plans")).toBeInTheDocument()
-      // "Original description." intentionally appears twice: once as the concept's
-      // current description, once as the latest revision's newDescription.
-      expect(screen.getAllByText("Original description.").length).toBeGreaterThan(0)
-      expect(screen.getByText("The user prefers small careful plans.")).toBeInTheDocument()
-      expect(screen.getByText("Because I said so.")).toBeInTheDocument()
-    })
+    expect(await screen.findByText("Why: Because I said so.")).toBeInTheDocument()
+    expect(screen.getByText("Before: Older text.")).toBeInTheDocument()
+    expect(screen.getByText("It rained.")).toBeInTheDocument()
   })
 
-  it("submits a manual revision and shows it immediately", async () => {
-    mockGetConcept.mockResolvedValueOnce(makeConcept())
-    mockCreateConceptRevision.mockResolvedValueOnce(
-      makeRevision({
-        id: "rev-2",
-        previousDescription: "Original description.",
-        newDescription: "Rewritten by hand.",
-        rationale: null,
-      })
+  it("starts from the current description and shows the saved one straight away", async () => {
+    vi.mocked(createConceptRevision).mockResolvedValueOnce(
+      makeRevision({ id: "rev-2", newDescription: "Rewritten by hand.", rationale: null }),
     )
     renderPage()
+    await userEvent.click(await screen.findByRole("button", { name: "Revise description" }))
 
-    await waitFor(() => {
-      expect(screen.getByText("Careful Plans")).toBeInTheDocument()
-    })
+    const field = screen.getByLabelText("New description")
+    expect(field).toHaveValue("Original description.")
+    await userEvent.clear(field)
+    await userEvent.type(field, "Rewritten by hand.")
+    await userEvent.click(screen.getByRole("button", { name: "Save description" }))
 
-    await userEvent.type(
-      screen.getByLabelText("New description"),
-      "Rewritten by hand."
+    await waitFor(() =>
+      expect(createConceptRevision).toHaveBeenCalledWith("concept-1", "Rewritten by hand.", undefined),
     )
-    await userEvent.click(screen.getByRole("button", { name: /save revision/i }))
-
-    await waitFor(() => {
-      expect(mockCreateConceptRevision).toHaveBeenCalledWith(
-        "concept-1",
-        "Rewritten by hand.",
-        undefined
-      )
-      // Appears twice: the concept description mirrors the applied revision, plus
-      // the new entry at the top of the revision history.
-      expect(screen.getAllByText("Rewritten by hand.").length).toBeGreaterThan(0)
-    })
+    expect((await screen.findAllByText("Rewritten by hand.")).length).toBe(2)
   })
 
-  it("shows a not-found message when the concept doesn't exist", async () => {
-    mockGetConcept.mockResolvedValueOnce(null)
+  it("keeps what was typed when saving fails", async () => {
+    vi.mocked(createConceptRevision).mockRejectedValueOnce(new Error("save failed"))
     renderPage()
+    await userEvent.click(await screen.findByRole("button", { name: "Revise description" }))
+    await userEvent.type(screen.getByLabelText("New description"), " More.")
+    await userEvent.click(screen.getByRole("button", { name: "Save description" }))
 
-    await waitFor(() => {
-      expect(screen.getByText(/concept not found/i)).toBeInTheDocument()
-    })
+    expect(await screen.findByRole("alert")).toHaveTextContent("save failed")
+    expect(screen.getByLabelText("New description")).toHaveValue("Original description. More.")
   })
 
-  it("shows an error message instead of an infinite skeleton when the initial load fails", async () => {
-    mockGetConcept.mockRejectedValueOnce(new Error("network error"))
+  it("says when the concept does not exist", async () => {
+    vi.mocked(getConcept).mockResolvedValue(null)
     renderPage()
+    expect(await screen.findByRole("heading", { name: "Concept not found" })).toBeInTheDocument()
+  })
 
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toBeInTheDocument()
-    })
+  it("shows an error instead of loading forever", async () => {
+    vi.mocked(getConcept).mockRejectedValue(new Error("network error"))
+    renderPage()
+    expect(await screen.findByRole("alert")).toHaveTextContent("network error")
   })
 })

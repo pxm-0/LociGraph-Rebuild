@@ -9,6 +9,7 @@ from kernel.db.concept_candidates import ConceptCandidateRepository
 from kernel.db.concepts import ConceptRepository
 from kernel.db.contradictions import ContradictionRepository
 from kernel.db.jobs import JobRepository
+from kernel.db.model_choices import ModelChoiceRepository
 from kernel.db.observations import ObservationRepository
 from kernel.db.semantic_vectors import SemanticVectorRepository
 from kernel.db.session import session
@@ -114,11 +115,16 @@ async def test_detect_contradictions_creates_a_row_when_llm_flags_a_pair(make_us
     user_id = await make_user()
     concept, claims, job = await _seed_concept_with_two_linked_claims(user_id)
     fake = FakeDetector(is_contradiction=True)
+    async with session(user_id) as conn:
+        await ModelChoiceRepository(conn).save(user_id, "contradiction", "gpt-6.2-sol")
+    used = []
     monkeypatch.setattr(
-        "worker.tasks.detect_contradictions.get_contradiction_detector", lambda settings: fake
+        "worker.tasks.detect_contradictions.get_contradiction_detector",
+        lambda settings: used.append(settings.openai_contradiction_model) or fake,
     )
 
     await _detect_contradictions(str(concept.id), str(claims[0].id), str(user_id), str(job.id))
+    assert used == ["gpt-6.2-sol"]
 
     async with session(user_id) as conn:
         rows = await ContradictionRepository(conn).list(concept_id=concept.id)

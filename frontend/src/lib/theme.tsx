@@ -2,41 +2,41 @@
 import type { ReactNode } from "react"
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 
-export type Mode = "hearth" | "meridian"
+export type Mode = "light" | "dark"
 const KEY = "locigraph-mode"
 
 interface ThemeCtx {
   mode: Mode
   toggle(): void
-  setMode(m: Mode): void
 }
 
 const Ctx = createContext<ThemeCtx | null>(null)
 
+function apply(mode: Mode) {
+  document.documentElement.dataset.mode = mode
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<Mode>("hearth")
+  const [mode, setMode] = useState<Mode>("light")
 
   useEffect(() => {
     const saved = localStorage.getItem(KEY)
-    if (saved === "hearth" || saved === "meridian") setMode(saved)
+    // "meridian" is what the retired dark look stored.
+    const initial: Mode = saved === "dark" || saved === "meridian" ? "dark" : "light"
+    setMode(initial)
+    apply(initial)
   }, [])
 
-  useEffect(() => {
-    localStorage.setItem(KEY, mode)
+  const toggle = useCallback(() => {
+    const next: Mode = mode === "light" ? "dark" : "light"
+    setMode(next)
+    apply(next)
+    localStorage.setItem(KEY, next)
   }, [mode])
 
-  const toggle = useCallback(() => setMode((m) => (m === "hearth" ? "meridian" : "hearth")), [])
+  const value = useMemo<ThemeCtx>(() => ({ mode, toggle }), [mode, toggle])
 
-  const value = useMemo<ThemeCtx>(
-    () => ({ mode, toggle, setMode }),
-    [mode, toggle, setMode],
-  )
-
-  return (
-    <div data-mode={mode} className="min-h-screen">
-      <Ctx.Provider value={value}>{children}</Ctx.Provider>
-    </div>
-  )
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 
 export function useMode(): ThemeCtx {

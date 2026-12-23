@@ -2,64 +2,139 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { --gap: 2rem; }            /* Hearth density */
-[data-mode="meridian"] { --gap: 0.5rem; }
-
-/* Hearth (light) is the default palette; Meridian (dark) overrides below.
-   Components should use the semantic canvas/surface/ink/muted/hairline/accent
-   utilities (mapped to these vars in tailwind.config.ts) instead of the
-   literal archive/chamber/dust/ash/whisper/ember colors, which stay fixed
-   regardless of mode and are for places that are intentionally single-mode
-   (e.g. the always-dark login screen, or MeridianSidebar/HearthSidebar's own
-   hand-tuned per-mode chrome). */
-/* Both selectors are explicit (not just a bare :root fallback) because
-   CSS custom properties inherit down the DOM by value, not by re-matching
-   [data-mode]: the root <body> carries a fixed data-mode="meridian" fallback
-   (for /login, which has no ThemeProvider ancestor), and ThemeProvider's own
-   wrapper div carries the live data-mode for actual app pages — without an
-   explicit [data-mode="hearth"] rule here, that inner div would just inherit
-   body's meridian values instead of overriding them. */
-:root,
-[data-mode="hearth"] {
-  --color-canvas: #f4fbfa;
-  --color-surface: #ffffff;
-  --color-surface-hover: #eaf5f4;
-  --color-text-primary: #211d19;
-  --color-text-secondary: #6b5f4f;
-  --color-border: rgba(33, 29, 25, 0.1);
-  --color-accent: #2d6a6a;
-  /* Darker than the Meridian originals — the literal #5A8C5A/#D4882F/#8C6A2A
-     status colors don't clear 4.5:1 against this light canvas. */
-  --color-status-verified: #2e6b30;
-  --color-status-ingesting: #8a5a1e;
-  --color-status-quarantined: #6b4e1a;
-  --color-status-failed: #8a2e2e;
-}
-[data-mode="meridian"] {
-  --color-canvas: #141210;
-  --color-surface: #1e1a17;
-  --color-surface-hover: #26211d;
-  --color-text-primary: #f5ede2;
-  --color-text-secondary: #a89070;
-  --color-border: rgba(245, 237, 226, 0.07);
-  --color-accent: #d4882f;
-  --color-status-verified: #5a8c5a;
-  --color-status-ingesting: #d4882f;
-  --color-status-quarantined: #8c6a2a;
-  --color-status-failed: #d46a5a;
+:root {
+  color-scheme: light;
+  --canvas: 233 237 251;
+  --surface: 255 255 255;
+  --surface-hover: 241 244 253;
+  --ink: 20 26 51;
+  --muted: 76 86 120;
+  --hairline: 203 212 240;
+  --control: 116 131 184;
+  --accent: 34 55 143;
+  --accent-ink: 255 255 255;
+  --shell: 34 55 143;
+  --shell-hover: 50 73 168;
+  --shell-ink: 222 229 251;
+  --waiting: 255 210 63;
+  --reality: 15 107 82;
+  --perception: 138 75 0;
+  --interpretation: 122 47 111;
+  --open: 255 220 214;
+  --open-ink: 160 29 16;
 }
 
-html, body { padding: 0; margin: 0; }
-body { font-family: var(--font-geist), sans-serif; }
+:root[data-mode="dark"] {
+  color-scheme: dark;
+  --canvas: 16 21 43;
+  --surface: 24 32 64;
+  --surface-hover: 33 43 82;
+  --ink: 232 236 251;
+  --muted: 171 182 221;
+  --hairline: 49 61 110;
+  --control: 109 125 184;
+  --accent: 171 186 255;
+  --accent-ink: 16 21 43;
+  --shell: 29 45 117;
+  --shell-hover: 43 62 145;
+  --shell-ink: 222 229 251;
+  --waiting: 255 210 63;
+  --reality: 111 211 177;
+  --perception: 242 182 109;
+  --interpretation: 226 163 215;
+  --open: 77 32 36;
+  --open-ink: 255 184 172;
+}
 
-@keyframes orb-breathe {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.85;
+@layer base {
+  body {
+    @apply bg-canvas font-ui text-base text-ink;
+    font-variant-numeric: tabular-nums;
+    scrollbar-color: rgb(var(--control)) transparent;
   }
-  50% {
-    transform: scale(1.08);
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  ::selection {
+    background: rgb(var(--accent));
+    color: rgb(var(--accent-ink));
+  }
+  input,
+  textarea {
+    caret-color: rgb(var(--accent));
+  }
+  ::placeholder {
+    color: rgb(var(--muted));
     opacity: 1;
+  }
+  /* Each summary draws its own chevron. */
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--focus, var(--accent)));
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* On the lapis shell an accent-coloured focus ring would vanish. */
+  .on-shell {
+    --focus: var(--waiting);
+  }
+  .field {
+    @apply min-h-11 w-full rounded-control border border-control bg-surface px-3 py-2 text-base text-ink disabled:opacity-60;
+  }
+  /* A data URI cannot read --control, so this grey-blue is its light value. It clears 3:1 in both modes. */
+  select.field {
+    appearance: none;
+    padding-right: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237483b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1.25rem;
+  }
+  /* The map's controls claim every touch. Up and down stays with the page, or a phone cannot scroll past. */
+  .turn-sideways * {
+    touch-action: pan-y !important;
+  }
+  .text-link {
+    @apply font-medium text-accent underline decoration-1 underline-offset-4 hover:decoration-2;
+  }
+}
+
+/* The commentary re-sets around a concept: each side moves out from the centre. */
+@keyframes set-from-right {
+  from {
+    transform: translateX(28px);
+    clip-path: inset(0 0 0 35%);
+  }
+}
+@keyframes set-from-left {
+  from {
+    transform: translateX(-28px);
+    clip-path: inset(0 35% 0 0);
+  }
+}
+.set-from-right {
+  animation: set-from-right 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.set-from-left {
+  animation: set-from-left 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

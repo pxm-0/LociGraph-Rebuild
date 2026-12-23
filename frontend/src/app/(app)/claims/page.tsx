@@ -1,14 +1,16 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useState } from "react"
 import { getClaimsCount, listClaims } from "@/lib/api"
-import type { Claim } from "@/lib/types"
-import { ConceptCandidateReview } from "@/components/domain/ConceptCandidateReview"
-import { Badge } from "@/components/ui/Badge"
+import { label } from "@/lib/format"
+import { useSourceNames } from "@/lib/names"
+import { usePagedList } from "@/lib/usePagedList"
+import { ClaimItem, ClaimList } from "@/components/domain/ClaimItem"
+import { FilterTabs, SelectFilter } from "@/components/ui/Filters"
+import { Empty, listCount, LoadMore, Notice, PageHeader } from "@/components/ui/Page"
 import { Skeleton } from "@/components/ui/Skeleton"
 
 const CLAIM_TYPES = [
-  "ALL",
   "fact",
   "event",
   "belief",
@@ -19,170 +21,68 @@ const CLAIM_TYPES = [
   "interpretation",
   "decision",
   "task",
-] as const
-
-const ASSERTION_TYPES = ["ALL", "reality", "perception", "interpretation"] as const
-
-const PAGE_SIZE = 100
+]
+const FACETS = ["reality", "perception", "interpretation"]
+const withAll = (values: string[]) => [
+  { value: "", label: "All" },
+  ...values.map((value) => ({ value, label: label(value) })),
+]
 
 export default function ClaimsPage() {
-  const [claims, setClaims] = useState<Claim[] | null>(null)
-  const [total, setTotal] = useState<number | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [claimType, setClaimType] = useState("ALL")
-  const [assertionType, setAssertionType] = useState("ALL")
-  const [query, setQuery] = useState("")
-  const [loadingMore, setLoadingMore] = useState(false)
+  const [facet, setFacet] = useState("")
+  const [claimType, setClaimType] = useState("")
+  const [text, setText] = useState("")
+  const sourceNames = useSourceNames()
 
-  useEffect(() => {
-    let cancelled = false
-    Promise.all([listClaims({ limit: PAGE_SIZE, offset: 0 }), getClaimsCount()])
-      .then(([data, count]) => {
-        if (!cancelled) {
-          setClaims(data)
-          setTotal(count)
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load claims")
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const load = useCallback(
+    (page: { limit: number; offset: number }) =>
+      listClaims({ assertionType: facet, claimType, ...page }),
+    [facet, claimType],
+  )
+  const count = useCallback(
+    () => getClaimsCount({ assertionType: facet, claimType }),
+    [facet, claimType],
+  )
+  const { items, total, error, hasMore, loadMore, loadingMore } = usePagedList(load, count)
 
-  const hasMore = claims !== null && total !== null && claims.length < total
-
-  async function loadMore() {
-    if (loadingMore || !hasMore || claims === null) return
-    setLoadingMore(true)
-    try {
-      const data = await listClaims({ limit: PAGE_SIZE, offset: claims.length })
-      setClaims((prev) => [...(prev ?? []), ...data])
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load claims")
-    } finally {
-      setLoadingMore(false)
-    }
-  }
-
-  const isLoading = claims === null && error === null
-  const filtered = useMemo(() => {
-    if (!claims) return []
-    const needle = query.trim().toLowerCase()
-    return claims.filter((claim) => {
-      const matchesType = claimType === "ALL" || claim.claimType === claimType
-      const matchesAssertion = assertionType === "ALL" || claim.assertionType === assertionType
-      const matchesQuery = needle === "" || claim.claimText.toLowerCase().includes(needle)
-      return matchesType && matchesAssertion && matchesQuery
-    })
-  }, [claims, claimType, assertionType, query])
+  const needle = text.trim().toLowerCase()
+  const shown = items?.filter((claim) => claim.claimText.toLowerCase().includes(needle)) ?? []
 
   return (
-    <div className="space-y-6 p-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex items-baseline gap-3">
-          <h1 className="font-heading text-2xl font-medium text-ink">Claims</h1>
-          {claims !== null && total !== null && (
-            <span className="rounded-meridian border border-hairline bg-surface px-2 py-0.5 font-mono text-xs text-accent">
-              {claims.length < total ? `${claims.length} of ${total}` : total}
-            </span>
-          )}
-        </div>
+    <>
+      <PageHeader title="Claims" count={listCount(items?.length ?? null, total)} />
+      <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <FilterTabs label="Held as" options={withAll(FACETS)} value={facet} onChange={setFacet} />
+        <SelectFilter label="Type" options={withAll(CLAIM_TYPES)} value={claimType} onChange={setClaimType} />
         <input
-          aria-label="Filter claims"
-          className="w-full rounded-hearth border border-hairline bg-canvas px-3 py-2 text-sm text-ink outline-none transition-colors placeholder:text-muted focus:border-accent sm:w-72"
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Filter claims"
-          value={query}
+          type="search"
+          aria-label="Filter the claims shown"
+          placeholder="Filter the claims shown"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          className="field sm:w-64"
         />
       </div>
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by claim type">
-        {CLAIM_TYPES.map((item) => (
-          <button
-            aria-pressed={claimType === item}
-            className={
-              claimType === item
-                ? "rounded-meridian bg-ember px-3 py-1.5 font-mono text-xs uppercase tracking-widest text-void transition-colors"
-                : "rounded-meridian px-3 py-1.5 font-mono text-xs uppercase tracking-widest text-muted transition-colors hover:text-ink"
-            }
-            key={item}
-            onClick={() => setClaimType(item)}
-            type="button"
-          >
-            {item === "ALL" ? "All" : item}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by assertion type">
-        {ASSERTION_TYPES.map((item) => (
-          <button
-            aria-pressed={assertionType === item}
-            className={
-              assertionType === item
-                ? "rounded-meridian bg-ember px-3 py-1.5 font-mono text-xs uppercase tracking-widest text-void transition-colors"
-                : "rounded-meridian px-3 py-1.5 font-mono text-xs uppercase tracking-widest text-muted transition-colors hover:text-ink"
-            }
-            key={item}
-            onClick={() => setAssertionType(item)}
-            type="button"
-          >
-            {item === "ALL" ? "All" : item}
-          </button>
-        ))}
-      </div>
-
-      {error !== null && (
-        <div
-          role="alert"
-          className="rounded-hearth border border-hairline bg-surface px-6 py-4 text-sm text-muted"
-        >
-          Could not load claims: {error}
-        </div>
-      )}
-
-      {isLoading ? (
-        <div className="space-y-2">
-          {Array.from({ length: 6 }).map((_, index) => (
-            <Skeleton className="h-16" key={index} />
+      {error !== null && <Notice>{error}</Notice>}
+      {items === null && error === null && <Skeleton />}
+      {shown.length > 0 && (
+        <ClaimList>
+          {shown.map((claim) => (
+            <li key={claim.id}>
+              <ClaimItem claim={claim} sourceNames={sourceNames} />
+            </li>
           ))}
-        </div>
-      ) : (
-        <div className="divide-y divide-hairline border-y border-hairline">
-          {filtered.map((claim) => (
-            <article className="grid gap-3 py-4 md:grid-cols-[1fr_160px_120px]" key={claim.id}>
-              <p className="text-sm leading-6 text-ink">{claim.claimText}</p>
-              <div className="flex flex-wrap gap-1">
-                <Badge className="font-mono uppercase">{claim.claimType}</Badge>
-                <Badge className="font-mono uppercase">{claim.assertionType}</Badge>
-              </div>
-              <div className="font-mono text-xs text-muted">
-                {Math.round(claim.confidence * 100)}% / {claim.status}
-              </div>
-            </article>
-          ))}
-          {filtered.length === 0 && error === null ? (
-            <p className="py-8 text-sm text-muted">No claims match this filter.</p>
-          ) : null}
-        </div>
+        </ClaimList>
       )}
-
-      {hasMore && claims !== null && error === null && (
-        <button
-          className="rounded-meridian bg-ember px-4 py-1.5 font-mono text-xs uppercase tracking-widest text-void transition-colors hover:opacity-90 disabled:opacity-50"
-          disabled={loadingMore}
-          onClick={loadMore}
-          type="button"
-        >
-          {loadingMore ? "Loading…" : "Load more"}
-        </button>
+      {items !== null && shown.length === 0 && (
+        <Empty>
+          {needle !== "" && hasMore
+            ? "None of the claims loaded so far contain this. Load more, or search the whole archive with the box at the top."
+            : "No claims match."}
+        </Empty>
       )}
-
-      <ConceptCandidateReview />
-    </div>
+      {hasMore && <LoadMore loading={loadingMore} onClick={loadMore} />}
+    </>
   )
 }

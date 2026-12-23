@@ -1,221 +1,97 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useSearchParams } from "next/navigation"
+import type { FormEvent } from "react"
+import { Suspense, useCallback, useEffect, useState } from "react"
 import { getObservationsCount, listObservations } from "@/lib/api"
-import type { Observation } from "@/lib/types"
-import { ObservationCard } from "@/components/domain/ObservationCard"
+import { formatDateTime } from "@/lib/format"
+import { useSourceNames } from "@/lib/names"
+import { usePagedList } from "@/lib/usePagedList"
+import { SourceName } from "@/components/domain/SourceName"
+import { Button } from "@/components/ui/Button"
+import { SelectFilter } from "@/components/ui/Filters"
+import { Empty, listCount, LoadMore, Notice, PageHeader } from "@/components/ui/Page"
 import { Skeleton } from "@/components/ui/Skeleton"
 
-const STATUS_OPTIONS = ["", "VERIFIED", "PENDING", "INGESTING", "QUARANTINED"] as const
-const PAGE_SIZE = 100
-
-function SkeletonCards() {
+export default function ObservationsPage() {
   return (
-    <div className="space-y-4">
-      {Array.from({ length: 4 }).map((_, i) => (
-        <Skeleton key={i} className="h-28 w-full rounded-hearth" />
-      ))}
-    </div>
+    <Suspense fallback={<Skeleton />}>
+      <Observations />
+    </Suspense>
   )
 }
 
-export default function ObservationsPage() {
-  const [observations, setObservations] = useState<Observation[] | null>(null)
-  const [total, setTotal] = useState<number | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [loadingMore, setLoadingMore] = useState(false)
+function Observations() {
+  const linkedSource = useSearchParams().get("source") ?? ""
+  const [sourceId, setSourceId] = useState(linkedSource)
+  const [speaker, setSpeaker] = useState("")
+  const sourceNames = useSourceNames()
 
-  // Filter field state (uncommitted until Apply)
-  const [sourceInput, setSourceInput] = useState("")
-  const [speakerInput, setSpeakerInput] = useState("")
-  const [statusInput, setStatusInput] = useState("")
+  // Following another source link while already on this page.
+  useEffect(() => setSourceId(linkedSource), [linkedSource])
 
-  // Committed filter state used for the actual API call
-  const [activeSource, setActiveSource] = useState("")
-  const [activeSpeaker, setActiveSpeaker] = useState("")
-  const [activeStatus, setActiveStatus] = useState("")
-
-  const fetchObservations = useCallback(
-    (src: string, spk: string, sts: string) => {
-      setObservations(null)
-      setTotal(null)
-      setError(null)
-      let cancelled = false
-      const filters = {
-        ...(src ? { sourceId: src } : {}),
-        ...(spk ? { speaker: spk } : {}),
-        ...(sts ? { status: sts } : {}),
-      }
-
-      Promise.all([
-        listObservations({ ...filters, limit: PAGE_SIZE, offset: 0 }),
-        getObservationsCount(filters),
-      ])
-        .then(([data, count]) => {
-          if (!cancelled) {
-            setObservations(data)
-            setTotal(count)
-          }
-        })
-        .catch((err: unknown) => {
-          if (!cancelled) {
-            setError(err instanceof Error ? err.message : "Failed to load observations")
-          }
-        })
-
-      return () => {
-        cancelled = true
-      }
-    },
-    [],
+  const load = useCallback(
+    (page: { limit: number; offset: number }) => listObservations({ sourceId, speaker, ...page }),
+    [sourceId, speaker],
   )
+  const count = useCallback(() => getObservationsCount({ sourceId, speaker }), [sourceId, speaker])
+  const { items, total, error, hasMore, loadMore, loadingMore } = usePagedList(load, count)
 
-  useEffect(() => {
-    const cancel = fetchObservations(activeSource, activeSpeaker, activeStatus)
-    return cancel
-  }, [activeSource, activeSpeaker, activeStatus, fetchObservations])
-
-  const hasMore = observations !== null && total !== null && observations.length < total
-
-  const loadMore = useCallback(async () => {
-    if (loadingMore || !hasMore || observations === null) return
-    setLoadingMore(true)
-    try {
-      const data = await listObservations({
-        ...(activeSource ? { sourceId: activeSource } : {}),
-        ...(activeSpeaker ? { speaker: activeSpeaker } : {}),
-        ...(activeStatus ? { status: activeStatus } : {}),
-        limit: PAGE_SIZE,
-        offset: observations.length,
-      })
-      setObservations((prev) => [...(prev ?? []), ...data])
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load observations")
-    } finally {
-      setLoadingMore(false)
-    }
-  }, [activeSource, activeSpeaker, activeStatus, hasMore, loadingMore, observations])
-
-  function handleApply(e: React.FormEvent) {
-    e.preventDefault()
-    setActiveSource(sourceInput)
-    setActiveSpeaker(speakerInput)
-    setActiveStatus(statusInput)
+  function applySpeaker(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSpeaker(String(new FormData(event.currentTarget).get("speaker") ?? "").trim())
   }
 
-  const isLoading = observations === null && error === null
+  const sourceOptions = [
+    { value: "", label: "All" },
+    ...[...sourceNames].map(([value, name]) => ({ value, label: name })),
+    // Keeps a linked source selected until its name has loaded.
+    ...(sourceId !== "" && !sourceNames.has(sourceId) ? [{ value: sourceId, label: "Linked source" }] : []),
+  ]
 
   return (
-    <div className="space-y-6 p-8">
-      {/* Page heading */}
-      <div className="flex items-baseline gap-3">
-        <h1 className="font-heading text-2xl font-medium text-ink">Observations</h1>
-        {observations !== null && total !== null && (
-          <span className="rounded-meridian border border-hairline bg-surface px-2 py-0.5 font-mono text-xs text-accent">
-            {observations.length < total ? `${observations.length} of ${total}` : total}
-          </span>
-        )}
-      </div>
-
-      {/* Filter bar */}
-      <form
-        onSubmit={handleApply}
-        className="flex flex-wrap items-end gap-4 rounded-hearth border border-hairline bg-surface p-4"
-      >
-        <div className="flex flex-col gap-1">
-          <label className="font-mono text-[11px] uppercase tracking-widest text-muted">
-            Source
-          </label>
-          <input
-            type="text"
-            value={sourceInput}
-            onChange={(e) => setSourceInput(e.target.value)}
-            placeholder="Source ID"
-            className="rounded-meridian border border-hairline bg-canvas px-3 py-1.5 font-ui text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <label className="font-mono text-[11px] uppercase tracking-widest text-muted">
+    <>
+      <PageHeader title="Observations" count={listCount(items?.length ?? null, total)} />
+      <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <SelectFilter
+          label="Source"
+          className="w-full sm:w-80"
+          options={sourceOptions}
+          value={sourceId}
+          onChange={setSourceId}
+        />
+        <form onSubmit={applySpeaker} className="flex items-center gap-2">
+          <label htmlFor="speaker" className="text-muted">
             Speaker
           </label>
-          <input
-            type="text"
-            value={speakerInput}
-            onChange={(e) => setSpeakerInput(e.target.value)}
-            placeholder="Speaker"
-            className="rounded-meridian border border-hairline bg-canvas px-3 py-1.5 font-ui text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
-          />
-        </div>
+          <input id="speaker" name="speaker" className="field min-w-0 sm:w-40" />
+          <Button type="submit" variant="ghost">
+            Apply
+          </Button>
+        </form>
+      </div>
 
-        <div className="flex flex-col gap-1">
-          <label className="font-mono text-[11px] uppercase tracking-widest text-muted">
-            Status
-          </label>
-          <select
-            value={statusInput}
-            onChange={(e) => setStatusInput(e.target.value)}
-            className="rounded-meridian border border-hairline bg-canvas px-3 py-1.5 font-ui text-sm text-ink focus:border-accent focus:outline-none"
-          >
-            {STATUS_OPTIONS.map((s) => (
-              <option key={s} value={s}>
-                {s === "" ? "All" : s.charAt(0) + s.slice(1).toLowerCase()}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <button
-          type="submit"
-          className="rounded-meridian bg-ember px-4 py-1.5 font-mono text-xs uppercase tracking-widest text-void transition-colors hover:opacity-90"
-        >
-          Apply
-        </button>
-      </form>
-
-      {/* Error */}
-      {error !== null && (
-        <div
-          role="alert"
-          className="rounded-hearth border border-hairline bg-surface px-6 py-4 text-sm text-muted"
-        >
-          Could not load observations: {error}
-        </div>
+      {error !== null && <Notice>{error}</Notice>}
+      {items === null && error === null && <Skeleton className="h-24" />}
+      {items !== null && items.length > 0 && (
+        <ul className="divide-y divide-hairline rounded-control bg-surface px-4 sm:px-6">
+          {items.map((observation) => (
+            <li key={observation.id} className="py-5">
+              <p className="max-w-[65ch] whitespace-pre-wrap break-words font-voice text-lg leading-relaxed">
+                {observation.content}
+              </p>
+              <p className="mt-2 text-sm text-muted">
+                {[observation.speaker, formatDateTime(observation.observedAt)]
+                  .filter(Boolean)
+                  .map((part) => `${part} · `)}
+                <SourceName id={observation.sourceId} names={sourceNames} />
+              </p>
+            </li>
+          ))}
+        </ul>
       )}
-
-      {/* Loading */}
-      {isLoading && <SkeletonCards />}
-
-      {/* Observations list */}
-      {!isLoading && error === null && observations !== null && (
-        <>
-          {observations.length === 0 ? (
-            <p className="px-5 text-sm text-muted">No observations match this filter.</p>
-          ) : (
-            <div className="space-y-4">
-              {observations.map((obs) => (
-                <ObservationCard
-                  key={obs.id}
-                  observation={obs}
-                  selected={selectedId === obs.id}
-                  onClick={() => setSelectedId((prev) => (prev === obs.id ? null : obs.id))}
-                />
-              ))}
-            </div>
-          )}
-          {hasMore && (
-            <button
-              className="rounded-meridian bg-ember px-4 py-1.5 font-mono text-xs uppercase tracking-widest text-void transition-colors hover:opacity-90 disabled:opacity-50"
-              disabled={loadingMore}
-              onClick={loadMore}
-              type="button"
-            >
-              {loadingMore ? "Loading…" : "Load more"}
-            </button>
-          )}
-        </>
-      )}
-    </div>
+      {items?.length === 0 && <Empty>No observations match.</Empty>}
+      {hasMore && <LoadMore loading={loadingMore} onClick={loadMore} />}
+    </>
   )
 }

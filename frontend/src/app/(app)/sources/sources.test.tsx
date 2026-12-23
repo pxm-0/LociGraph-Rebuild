@@ -1,8 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { expect, vi, describe, it, beforeEach } from "vitest"
-import { ThemeProvider } from "@/lib/theme"
-import type { Job, Source } from "@/lib/types"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { makeJob, makeSource } from "@/test/fixtures"
 import SourcesPage from "./page"
 
 vi.mock("@/lib/api", () => ({
@@ -11,385 +10,160 @@ vi.mock("@/lib/api", () => ({
   extractClaims: vi.fn(),
   embedClaims: vi.fn(),
   getJob: vi.fn(),
-  listJobs: vi.fn().mockResolvedValue([]),
+  listJobs: vi.fn(),
 }))
 
 import { embedClaims, extractClaims, getJob, listJobs, listSources, purgeSource } from "@/lib/api"
-const mockListSources = vi.mocked(listSources)
-const mockPurgeSource = vi.mocked(purgeSource)
-const mockExtractClaims = vi.mocked(extractClaims)
-const mockEmbedClaims = vi.mocked(embedClaims)
+const mockList = vi.mocked(listSources)
+const mockPurge = vi.mocked(purgeSource)
+const mockExtract = vi.mocked(extractClaims)
+const mockEmbed = vi.mocked(embedClaims)
 const mockGetJob = vi.mocked(getJob)
-const mockListJobs = vi.mocked(listJobs)
+const mockJobs = vi.mocked(listJobs)
 
-function makeJob(overrides: Partial<Job> = {}): Job {
-  return {
-    id: "job-1",
-    jobType: "extract_claims",
-    status: "running",
-    attempts: 0,
-    error: null,
-    createdAt: null,
-    startedAt: null,
-    completedAt: null,
-    itemsCompleted: null,
-    itemsTotal: null,
-    sourceId: null,
-    ...overrides,
-  }
-}
-
-const MOCK_SOURCES: Source[] = [
-  {
-    id: "1",
-    sourceType: "json",
-    originalFilename: "archive_manifest.json",
-    importStatus: "VERIFIED",
-    fileSizeBytes: 2048,
-    importedAt: null,
-    observationCount: 0,
-    claimCount: 0,
-    claimExtractionStatus: "waiting",
-  },
-  {
-    id: "2",
-    sourceType: "markdown",
-    originalFilename: "notes_2024.md",
-    importStatus: "VERIFIED",
-    fileSizeBytes: 512,
-    importedAt: null,
-    observationCount: 0,
-    claimCount: 0,
-    claimExtractionStatus: "waiting",
-  },
-  {
-    id: "3",
-    sourceType: "pdf",
-    originalFilename: "report_q3.pdf",
-    importStatus: "PENDING",
-    fileSizeBytes: 8192,
-    importedAt: null,
-    observationCount: 0,
-    claimCount: 0,
-    claimExtractionStatus: "waiting",
-  },
-  {
-    id: "4",
-    sourceType: "html",
-    originalFilename: "chat_export.html",
-    importStatus: "PURGED",
-    fileSizeBytes: 1536,
-    importedAt: null,
-    observationCount: 0,
-    claimCount: 0,
-    claimExtractionStatus: "waiting",
-  },
-]
-
-function renderSources() {
-  return render(
-    <ThemeProvider>
-      <SourcesPage />
-    </ThemeProvider>,
-  )
-}
+const POLL = 1200
 
 describe("SourcesPage", () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    for (const mock of [mockList, mockPurge, mockExtract, mockEmbed, mockGetJob, mockJobs]) mock.mockReset()
+    mockList.mockResolvedValue([makeSource()])
+    mockJobs.mockResolvedValue([])
+  })
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
-  it("renders all sources after load", async () => {
-    mockListSources.mockResolvedValueOnce(MOCK_SOURCES)
-    renderSources()
+  it("filters by status", async () => {
+    mockList.mockResolvedValue([
+      makeSource({ id: "1", originalFilename: "ready.json" }),
+      makeSource({ id: "2", originalFilename: "waiting.pdf", importStatus: "PENDING" }),
+    ])
+    render(<SourcesPage />)
+    await screen.findByText("waiting.pdf")
 
-    await waitFor(() => {
-      expect(screen.getByText("archive_manifest.json")).toBeInTheDocument()
-      expect(screen.getByText("notes_2024.md")).toBeInTheDocument()
-      expect(screen.getByText("report_q3.pdf")).toBeInTheDocument()
-      expect(screen.getByText("chat_export.html")).toBeInTheDocument()
-    })
+    await userEvent.click(screen.getByRole("button", { name: "Ready" }))
+
+    expect(screen.getByText("ready.json")).toBeInTheDocument()
+    expect(screen.queryByText("waiting.pdf")).not.toBeInTheDocument()
+    expect(screen.getByText("1 of 2")).toBeInTheDocument()
   })
 
-  it("filters to only VERIFIED rows when Verified pill is clicked", async () => {
-    mockListSources.mockResolvedValueOnce(MOCK_SOURCES)
-    renderSources()
-
-    await waitFor(() => {
-      expect(screen.getByText("archive_manifest.json")).toBeInTheDocument()
-    })
-
-    await userEvent.click(screen.getByText("Verified"))
-
-    expect(screen.getByText("archive_manifest.json")).toBeInTheDocument()
-    expect(screen.getByText("notes_2024.md")).toBeInTheDocument()
-    expect(screen.queryByText("report_q3.pdf")).not.toBeInTheDocument()
-    expect(screen.queryByText("chat_export.html")).not.toBeInTheDocument()
+  it("links a source to its observations", async () => {
+    mockList.mockResolvedValue([makeSource({ observationCount: 4 })])
+    render(<SourcesPage />)
+    expect(await screen.findByRole("link", { name: "4 observations" })).toHaveAttribute(
+      "href",
+      "/observations?source=src-1",
+    )
   })
 
-  it("shows inline error when listSources throws", async () => {
-    mockListSources.mockRejectedValueOnce(new Error("network error"))
-    renderSources()
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toBeInTheDocument()
-    })
+  it("shows an error when the list fails", async () => {
+    mockList.mockRejectedValue(new Error("network error"))
+    render(<SourcesPage />)
+    expect(await screen.findByRole("alert")).toHaveTextContent("network error")
   })
 
-  it("shows count badge after load", async () => {
-    mockListSources.mockResolvedValueOnce(MOCK_SOURCES)
-    renderSources()
-
-    await waitFor(() => {
-      expect(screen.getByText("4")).toBeInTheDocument()
-    })
-  })
-
-  it("shows page title Sources", () => {
-    mockListSources.mockImplementation(() => new Promise(() => {}))
-    renderSources()
-    expect(screen.getByText("Sources")).toBeInTheDocument()
-  })
-
-  describe("Delete button", () => {
-    it("is disabled when claimCount > 0 or status is already PURGED", async () => {
-      const sourcesWithClaims: Source[] = [
-        { ...MOCK_SOURCES[0], claimCount: 2 },
-        MOCK_SOURCES[3], // PURGED, claimCount 0
-      ]
-      mockListSources.mockResolvedValueOnce(sourcesWithClaims)
-      renderSources()
-
-      await waitFor(() => {
-        expect(screen.getByText("archive_manifest.json")).toBeInTheDocument()
-      })
-
-      const deleteButtons = screen.getAllByRole("button", { name: "Delete" })
-      expect(deleteButtons).toHaveLength(2)
-      for (const button of deleteButtons) {
-        expect(button).toBeDisabled()
-      }
+  describe("deleting", () => {
+    it("is not offered for a source with claims or one already deleted", async () => {
+      mockList.mockResolvedValue([
+        makeSource({ id: "1", claimCount: 2 }),
+        makeSource({ id: "2", originalFilename: "gone.html", importStatus: "PURGED" }),
+      ])
+      render(<SourcesPage />)
+      await screen.findByText("gone.html")
+      expect(screen.queryByRole("button", { name: /^Delete / })).not.toBeInTheDocument()
     })
 
-    it("does not call purgeSource when confirmation is cancelled", async () => {
-      const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false)
-      mockListSources.mockResolvedValueOnce(MOCK_SOURCES)
-      renderSources()
+    it("asks first and can be called off", async () => {
+      render(<SourcesPage />)
+      await userEvent.click(await screen.findByRole("button", { name: "Delete archive.json" }))
+      await userEvent.click(screen.getByRole("button", { name: "Keep it" }))
 
-      await waitFor(() => {
-        expect(screen.getByText("archive_manifest.json")).toBeInTheDocument()
-      })
-
-      const deleteButtons = screen.getAllByRole("button", { name: "Delete" })
-      await userEvent.click(deleteButtons[0])
-
-      expect(confirmSpy).toHaveBeenCalled()
-      expect(mockPurgeSource).not.toHaveBeenCalled()
-      confirmSpy.mockRestore()
+      expect(mockPurge).not.toHaveBeenCalled()
+      expect(screen.getByRole("button", { name: "Delete archive.json" })).toBeInTheDocument()
     })
 
-    it("calls purgeSource and refreshes the list when confirmed", async () => {
-      const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true)
-      mockListSources.mockResolvedValueOnce(MOCK_SOURCES)
-      mockPurgeSource.mockResolvedValueOnce(undefined)
-      const refreshedSources = MOCK_SOURCES.map((s) =>
-        s.id === "1" ? { ...s, importStatus: "PURGED" } : s,
-      )
-      mockListSources.mockResolvedValueOnce(refreshedSources)
-      renderSources()
+    it("deletes after the second step and reloads the list", async () => {
+      mockPurge.mockResolvedValueOnce(undefined)
+      render(<SourcesPage />)
+      await userEvent.click(await screen.findByRole("button", { name: "Delete archive.json" }))
+      await userEvent.click(screen.getByRole("button", { name: "Delete archive.json for good" }))
 
-      await waitFor(() => {
-        expect(screen.getByText("archive_manifest.json")).toBeInTheDocument()
-      })
-
-      const deleteButtons = screen.getAllByRole("button", { name: "Delete" })
-      await userEvent.click(deleteButtons[0])
-
-      await waitFor(() => {
-        expect(mockPurgeSource).toHaveBeenCalledWith("1")
-      })
-      await waitFor(() => {
-        expect(mockListSources).toHaveBeenCalledTimes(2)
-      })
-      confirmSpy.mockRestore()
+      await waitFor(() => expect(mockPurge).toHaveBeenCalledWith("src-1"))
+      await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
     })
 
-    it("shows the error banner on a 409 without navigating away or crashing", async () => {
-      const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true)
-      mockListSources.mockResolvedValueOnce(MOCK_SOURCES)
-      mockPurgeSource.mockRejectedValueOnce(
-        new Error("source has claims — cannot delete after extraction"),
-      )
-      renderSources()
+    it("shows why a delete was refused", async () => {
+      mockPurge.mockRejectedValueOnce(new Error("source has claims"))
+      render(<SourcesPage />)
+      await userEvent.click(await screen.findByRole("button", { name: "Delete archive.json" }))
+      await userEvent.click(screen.getByRole("button", { name: "Delete archive.json for good" }))
 
-      await waitFor(() => {
-        expect(screen.getByText("archive_manifest.json")).toBeInTheDocument()
-      })
-
-      const deleteButtons = screen.getAllByRole("button", { name: "Delete" })
-      await userEvent.click(deleteButtons[0])
-
-      await waitFor(() => {
-        expect(screen.getByRole("alert")).toBeInTheDocument()
-      })
-      expect(screen.getByText("archive_manifest.json")).toBeInTheDocument()
-      confirmSpy.mockRestore()
+      expect(await screen.findByRole("alert")).toHaveTextContent("source has claims")
+      expect(screen.getByText("archive.json")).toBeInTheDocument()
     })
   })
 
-  describe("Extraction progress polling", () => {
-    it("updates progress numbers across successive poll ticks", async () => {
+  describe("following jobs", () => {
+    beforeEach(() => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
-      mockListSources.mockResolvedValueOnce([MOCK_SOURCES[0]])
-      mockExtractClaims.mockResolvedValueOnce({ jobIds: ["job-1"], status: "running" })
+    })
+
+    it("adds up progress over every extraction job, then reloads", async () => {
+      mockExtract.mockResolvedValueOnce({ jobIds: ["a", "b"], status: "running" })
       mockGetJob
-        .mockResolvedValueOnce(makeJob({ status: "running", itemsCompleted: 4, itemsTotal: 10 }))
-        .mockResolvedValueOnce(makeJob({ status: "completed", itemsCompleted: 10, itemsTotal: 10 }))
-      mockListSources.mockResolvedValueOnce([{ ...MOCK_SOURCES[0], claimCount: 3 }])
-      renderSources()
-
-      await vi.waitFor(() => {
-        expect(screen.getByText("archive_manifest.json")).toBeInTheDocument()
+        .mockResolvedValueOnce(makeJob({ id: "a", itemsCompleted: 4, itemsTotal: 10 }))
+        .mockResolvedValueOnce(makeJob({ id: "b", itemsCompleted: 1, itemsTotal: 10 }))
+        .mockResolvedValue(makeJob({ status: "completed" }))
+      render(<SourcesPage />)
+      await userEvent.click(await screen.findByRole("button", { name: "Extract claims from archive.json" }), {
+        delay: null,
       })
+      expect(mockExtract).toHaveBeenCalledWith("src-1", false)
 
-      const extractButton = screen.getByRole("button", { name: "Extract" })
-      await userEvent.click(extractButton, { delay: null })
+      await vi.advanceTimersByTimeAsync(POLL)
+      expect(await screen.findByText("Extracting claims: 5 of 20")).toBeInTheDocument()
+      expect(screen.getByRole("progressbar")).toHaveAttribute("value", "5")
 
-      await vi.waitFor(() => expect(mockExtractClaims).toHaveBeenCalled())
-
-      await vi.advanceTimersByTimeAsync(1200)
-      await vi.waitFor(() => {
-        expect(screen.getByText("Extract: 4 / 10 processed")).toBeInTheDocument()
-      })
-
-      await vi.advanceTimersByTimeAsync(1200)
-      await vi.waitFor(() => {
-        expect(mockListSources).toHaveBeenCalledTimes(2)
-      })
-
-      vi.useRealTimers()
+      await vi.advanceTimersByTimeAsync(POLL)
+      await vi.waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument())
     })
 
-    it("surfaces the job error and stops polling when extraction fails", async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true })
-      mockListSources.mockResolvedValueOnce([MOCK_SOURCES[0]])
-      mockExtractClaims.mockResolvedValueOnce({ jobIds: ["job-1"], status: "running" })
-      mockGetJob.mockResolvedValueOnce(
-        makeJob({ status: "failed", error: "OpenAI rejected the configured API key" })
-      )
-      mockListSources.mockResolvedValueOnce([MOCK_SOURCES[0]])
-      renderSources()
-
-      await vi.waitFor(() => {
-        expect(screen.getByText("archive_manifest.json")).toBeInTheDocument()
-      })
-      await userEvent.click(screen.getByRole("button", { name: "Extract" }), { delay: null })
-      await vi.waitFor(() => expect(mockExtractClaims).toHaveBeenCalled())
-
-      await vi.advanceTimersByTimeAsync(1200)
-      await vi.waitFor(() => {
-        expect(screen.getByText("OpenAI rejected the configured API key")).toBeInTheDocument()
+    it("shows the reason when a job fails", async () => {
+      mockExtract.mockResolvedValueOnce({ jobIds: ["a"], status: "running" })
+      mockGetJob.mockResolvedValue(makeJob({ status: "failed", error: "The API key was refused" }))
+      render(<SourcesPage />)
+      await userEvent.click(await screen.findByRole("button", { name: "Extract claims from archive.json" }), {
+        delay: null,
       })
 
-      vi.useRealTimers()
-    })
-  })
-
-  describe("Embedding progress polling", () => {
-    it("shows embed progress and clears it once the job completes", async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true })
-      mockListSources.mockResolvedValueOnce([{ ...MOCK_SOURCES[0], claimCount: 5 }])
-      mockEmbedClaims.mockResolvedValueOnce({ jobId: "embed-1", status: "pending" })
-      mockGetJob
-        .mockResolvedValueOnce(
-          makeJob({ id: "embed-1", jobType: "embed_claims", itemsCompleted: 2, itemsTotal: 5 })
-        )
-        .mockResolvedValueOnce(
-          makeJob({
-            id: "embed-1",
-            jobType: "embed_claims",
-            status: "completed",
-            itemsCompleted: 5,
-            itemsTotal: 5,
-          })
-        )
-      mockListSources.mockResolvedValueOnce([{ ...MOCK_SOURCES[0], claimCount: 5 }])
-      renderSources()
-
-      await vi.waitFor(() => {
-        expect(screen.getByText("archive_manifest.json")).toBeInTheDocument()
-      })
-
-      await userEvent.click(screen.getByRole("button", { name: "Embed" }), { delay: null })
-      await vi.waitFor(() => expect(mockEmbedClaims).toHaveBeenCalledWith("1"))
-
-      await vi.advanceTimersByTimeAsync(1200)
-      await vi.waitFor(() => {
-        expect(screen.getByText("Embed: 2 / 5 processed")).toBeInTheDocument()
-      })
-
-      await vi.advanceTimersByTimeAsync(1200)
-      await vi.waitFor(() => {
-        expect(screen.queryByText(/processed/)).not.toBeInTheDocument()
-      })
-
-      vi.useRealTimers()
-    })
-  })
-
-  describe("Resuming jobs already in flight on load", () => {
-    it("shows extraction progress for a job it did not trigger, discovered via listJobs on mount", async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true })
-      mockListSources.mockResolvedValueOnce([MOCK_SOURCES[0]])
-      mockListJobs.mockImplementation(({ status } = {}) =>
-        Promise.resolve(
-          status === "running"
-            ? [makeJob({ id: "resumed-1", sourceId: "1", status: "running" })]
-            : []
-        )
-      )
-      mockGetJob.mockResolvedValueOnce(
-        makeJob({ id: "resumed-1", status: "running", itemsCompleted: 7, itemsTotal: 20 })
-      )
-      renderSources()
-
-      await vi.waitFor(() => {
-        expect(screen.getByText("archive_manifest.json")).toBeInTheDocument()
-      })
-      await vi.waitFor(() => expect(mockListJobs).toHaveBeenCalled())
-
-      await vi.advanceTimersByTimeAsync(1200)
-      await vi.waitFor(() => {
-        expect(screen.getByText("Extract: 7 / 20 processed")).toBeInTheDocument()
-      })
-      expect(mockExtractClaims).not.toHaveBeenCalled()
-
-      vi.useRealTimers()
+      await vi.advanceTimersByTimeAsync(POLL)
+      expect(await screen.findByRole("alert")).toHaveTextContent("The API key was refused")
     })
 
-    it("ignores active jobs for sources not currently loaded", async () => {
-      // Fake timers, never advanced past the poll interval: the resumed
-      // watcher for source "999" is started (proving hydration ran), but
-      // its first getJob poll never fires within this test, so there's
-      // nothing to render — and nothing left over to leak into later tests.
-      vi.useFakeTimers({ shouldAdvanceTime: true })
-      mockListSources.mockResolvedValueOnce([MOCK_SOURCES[0]])
-      mockListJobs.mockImplementation(({ status } = {}) =>
-        Promise.resolve(
-          status === "pending" ? [makeJob({ id: "other-src-job", sourceId: "999" })] : []
-        )
-      )
-      renderSources()
-
-      await vi.waitFor(() => {
-        expect(screen.getByText("archive_manifest.json")).toBeInTheDocument()
+    it("follows making claims searchable", async () => {
+      mockList.mockResolvedValue([makeSource({ claimCount: 5 })])
+      mockEmbed.mockResolvedValueOnce({ jobId: "e", status: "pending" })
+      mockGetJob.mockResolvedValue(makeJob({ id: "e", jobType: "embed_claims", itemsCompleted: 2, itemsTotal: 5 }))
+      render(<SourcesPage />)
+      await userEvent.click(await screen.findByRole("button", { name: "Make archive.json searchable" }), {
+        delay: null,
       })
-      await vi.waitFor(() => expect(mockListJobs).toHaveBeenCalled())
 
-      expect(screen.queryByText(/processed/)).not.toBeInTheDocument()
-      expect(mockGetJob).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(POLL)
+      expect(await screen.findByText("Making claims searchable: 2 of 5")).toBeInTheDocument()
+    })
 
-      vi.useRealTimers()
+    it("picks up a job that was already running", async () => {
+      mockJobs.mockImplementation(async ({ status } = {}) => (status === "running" ? [makeJob()] : []))
+      mockGetJob.mockResolvedValue(makeJob({ itemsCompleted: 7, itemsTotal: 20 }))
+      render(<SourcesPage />)
+      await screen.findByText("archive.json")
+
+      await vi.advanceTimersByTimeAsync(POLL)
+      expect(await screen.findByText("Extracting claims: 7 of 20")).toBeInTheDocument()
+      expect(mockExtract).not.toHaveBeenCalled()
     })
   })
 })

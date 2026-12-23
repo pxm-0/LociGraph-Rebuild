@@ -1,79 +1,108 @@
 "use client"
 
-import { useState } from "react"
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import { Suspense, useEffect, useState } from "react"
 import { search } from "@/lib/api"
+import { errorText } from "@/lib/format"
+import { useConceptNames, useSourceNames } from "@/lib/names"
 import type { SearchResult } from "@/lib/types"
-import { Badge } from "@/components/ui/Badge"
+import { ClaimItem, ClaimList } from "@/components/domain/ClaimItem"
+import { Empty, Notice, PageHeader } from "@/components/ui/Page"
+import { Skeleton } from "@/components/ui/Skeleton"
 
 export default function SearchPage() {
-  const [query, setQuery] = useState("")
+  return (
+    <Suspense fallback={<Skeleton />}>
+      <Results />
+    </Suspense>
+  )
+}
+
+function Results() {
+  const query = (useSearchParams().get("q") ?? "").trim()
   const [results, setResults] = useState<SearchResult[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+  const conceptNames = useConceptNames()
+  const sourceNames = useSourceNames()
 
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault()
-    if (!query.trim()) return
-    setLoading(true)
+  useEffect(() => {
+    setResults(null)
     setError(null)
-    try {
-      const data = await search(query.trim())
-      setResults(data)
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Search failed")
-    } finally {
-      setLoading(false)
+    if (query === "") return
+    let cancelled = false
+    search(query)
+      .then((data) => {
+        if (!cancelled) setResults(data)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(errorText(err, "The search did not finish. Try again."))
+      })
+    return () => {
+      cancelled = true
     }
+  }, [query])
+
+  if (query === "") {
+    return (
+      <>
+        <PageHeader title="Search" />
+        <Empty>
+          Type in the box at the top of the page. Claims are matched by meaning, so the exact words
+          do not have to appear.
+        </Empty>
+      </>
+    )
   }
 
+  const needle = query.toLowerCase()
+  const concepts = [...conceptNames].filter(([, name]) => name.toLowerCase().includes(needle))
+
   return (
-    <div className="space-y-6 p-8">
-      <h1 className="font-heading text-2xl font-medium text-ink">Search</h1>
-
-      <form onSubmit={handleSubmit} className="flex gap-3">
-        <input
-          aria-label="Search claims"
-          className="w-full rounded-hearth border border-hairline bg-canvas px-3 py-2 text-sm text-ink outline-none transition-colors placeholder:text-muted focus:border-accent"
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search claims by meaning…"
-          value={query}
-        />
-        <button
-          className="rounded-meridian bg-ember px-4 py-2 font-mono text-xs uppercase tracking-widest text-void transition-colors hover:opacity-90 disabled:opacity-50"
-          disabled={loading || !query.trim()}
-          type="submit"
-        >
-          {loading ? "Searching…" : "Search"}
-        </button>
-      </form>
-
-      {error !== null && (
-        <div
-          role="alert"
-          className="rounded-hearth border border-hairline bg-surface px-6 py-4 text-sm text-muted"
-        >
-          {error}
-        </div>
+    <>
+      <PageHeader title={`Results for “${query}”`} />
+      {concepts.length > 0 && (
+        <section className="mb-10">
+          <h2 className="mb-2 text-xl font-semibold">Concepts</h2>
+          <ul className="flex flex-wrap gap-x-6">
+            {concepts.map(([id, name]) => (
+              <li key={id}>
+                <Link href={`/concepts/${id}`} className="text-link inline-flex min-h-11 items-center text-lg">
+                  {name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
-
-      {results !== null && (
-        <div className="divide-y divide-hairline border-y border-hairline">
-          {results.map((result) => (
-            <article className="grid gap-3 py-4 md:grid-cols-[1fr_160px_120px]" key={result.id}>
-              <p className="text-sm leading-6 text-ink">{result.claimText}</p>
-              <div>
-                <Badge className="font-mono uppercase">{result.claimType}</Badge>
-              </div>
-              <div className="font-mono text-xs text-muted">
-                {Math.round(result.similarity * 100)}% match
-              </div>
-            </article>
-          ))}
-          {results.length === 0 && (
-            <p className="py-8 text-sm text-muted">No matching claims found.</p>
-          )}
-        </div>
-      )}
-    </div>
+      <section>
+        <h2 className="mb-3 text-xl font-semibold">Claims</h2>
+        {error !== null && <Notice>{error}</Notice>}
+        {results === null && error === null && <Skeleton />}
+        {results?.length === 0 && (
+          <Empty>
+            No claims are close to this. Claims from a source can be found once you choose “Make
+            searchable” in{" "}
+            <Link href="/sources" className="text-link">
+              Sources
+            </Link>
+            .
+          </Empty>
+        )}
+        {results !== null && results.length > 0 && (
+          <ClaimList>
+            {results.map((result) => (
+              <li key={result.id}>
+                <ClaimItem
+                  claim={result}
+                  sourceNames={sourceNames}
+                  extra={`${Math.round(result.similarity * 100)}% match`}
+                />
+              </li>
+            ))}
+          </ClaimList>
+        )}
+      </section>
+    </>
   )
 }

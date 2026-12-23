@@ -1,138 +1,74 @@
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { expect, vi, describe, it, beforeEach } from "vitest"
-import { ThemeProvider } from "@/lib/theme"
-import type { Contradiction } from "@/lib/types"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { makeConcept, makeContradiction } from "@/test/fixtures"
 import ContradictionsPage from "./page"
 
 vi.mock("@/lib/api", () => ({
   listContradictions: vi.fn(),
-  getContradictionsCount: vi.fn().mockResolvedValue(0),
+  getContradictionsCount: vi.fn(),
   classifyContradiction: vi.fn(),
+  listConcepts: vi.fn(),
 }))
 
-import { classifyContradiction, getContradictionsCount, listContradictions } from "@/lib/api"
-const mockListContradictions = vi.mocked(listContradictions)
-const mockGetContradictionsCount = vi.mocked(getContradictionsCount)
-const mockClassifyContradiction = vi.mocked(classifyContradiction)
-
-function makeContradiction(overrides: Partial<Contradiction> = {}): Contradiction {
-  return {
-    id: "c1",
-    conceptId: "concept-1",
-    claimA: {
-      id: "claim-a",
-      sourceId: "src-1",
-      observationId: "obs-1",
-      claimText: "It rained.",
-      claimType: "fact",
-      assertionType: "reality",
-      confidence: 0.9,
-      extractionMethod: "llm",
-      modelName: null,
-      promptVersion: null,
-      status: "proposed",
-      createdAt: "2024-05-12T14:32:01Z",
-    },
-    claimB: {
-      id: "claim-b",
-      sourceId: "src-1",
-      observationId: "obs-2",
-      claimText: "It was sunny.",
-      claimType: "fact",
-      assertionType: "reality",
-      confidence: 0.9,
-      extractionMethod: "llm",
-      modelName: null,
-      promptVersion: null,
-      status: "proposed",
-      createdAt: "2024-05-12T14:32:01Z",
-    },
-    similarity: 0.82,
-    classification: "unresolved",
-    rationale: "Both claims describe the same day's weather but disagree.",
-    createdAt: "2024-05-12T14:32:01Z",
-    classifiedAt: null,
-    ...overrides,
-  }
-}
-
-function renderPage() {
-  return render(
-    <ThemeProvider>
-      <ContradictionsPage />
-    </ThemeProvider>,
-  )
-}
+import {
+  classifyContradiction,
+  getContradictionsCount,
+  listContradictions,
+  listConcepts,
+} from "@/lib/api"
+const mockList = vi.mocked(listContradictions)
+const mockClassify = vi.mocked(classifyContradiction)
 
 describe("ContradictionsPage", () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    mockGetContradictionsCount.mockResolvedValue(0)
+    mockList.mockReset().mockResolvedValue([makeContradiction()])
+    mockClassify.mockReset()
+    vi.mocked(getContradictionsCount).mockReset().mockResolvedValue(1)
+    vi.mocked(listConcepts).mockResolvedValue([makeConcept({ id: "concept-1", conceptName: "Weather" })])
   })
 
-  it("loads and shows both claims side by side with the rationale", async () => {
-    mockListContradictions.mockResolvedValueOnce([makeContradiction()])
-    renderPage()
+  it("opens on what is left open, with both claims and their concept", async () => {
+    render(<ContradictionsPage />)
 
-    await waitFor(() => {
-      expect(screen.getByText("It rained.")).toBeInTheDocument()
-      expect(screen.getByText("It was sunny.")).toBeInTheDocument()
-      expect(screen.getByText(/disagree/)).toBeInTheDocument()
-    })
+    expect(await screen.findByRole("link", { name: "It rained." })).toHaveAttribute("href", "/claims/claim-a")
+    expect(screen.getByRole("link", { name: "It was sunny." })).toHaveAttribute("href", "/claims/claim-b")
+    expect(await screen.findByRole("link", { name: "Weather" })).toHaveAttribute("href", "/concepts/concept-1")
+    expect(mockList).toHaveBeenCalledWith({ classification: "unresolved", limit: 100, offset: 0 })
   })
 
-  it("filters by classification", async () => {
-    const unresolved = makeContradiction({ id: "c1", classification: "unresolved" })
-    const resolved = makeContradiction({
-      id: "c2",
-      classification: "evolution",
-      claimA: { ...unresolved.claimA, claimText: "resolved claim a" },
-      claimB: { ...unresolved.claimB, claimText: "resolved claim b" },
-    })
-    mockListContradictions.mockResolvedValueOnce([unresolved, resolved])
-    renderPage()
+  it("asks the server for another decision", async () => {
+    render(<ContradictionsPage />)
+    await screen.findByText("It rained.")
 
-    await waitFor(() => {
-      expect(screen.getByText("It rained.")).toBeInTheDocument()
-      expect(screen.getByText("resolved claim a")).toBeInTheDocument()
-    })
+    const filter = within(screen.getByRole("group", { name: "Decision" }))
+    await userEvent.click(filter.getByRole("button", { name: "My view changed" }))
 
-    const filterGroup = screen.getByRole("group", { name: "Filter by classification" })
-    await userEvent.click(within(filterGroup).getByRole("button", { name: "evolution" }))
-
-    expect(screen.queryByText("It rained.")).not.toBeInTheDocument()
-    expect(screen.getByText("resolved claim a")).toBeInTheDocument()
-  })
-
-  it("classifies an unresolved contradiction and updates it in place", async () => {
-    mockListContradictions.mockResolvedValueOnce([makeContradiction()])
-    mockClassifyContradiction.mockResolvedValueOnce(
-      makeContradiction({ classification: "true_conflict", classifiedAt: "2024-05-12T15:00:00Z" })
+    await waitFor(() =>
+      expect(mockList).toHaveBeenLastCalledWith({ classification: "evolution", limit: 100, offset: 0 }),
     )
-    renderPage()
-
-    await waitFor(() => {
-      expect(screen.getByText("It rained.")).toBeInTheDocument()
-    })
-
-    const row = screen.getByRole("article")
-    await userEvent.click(within(row).getByRole("button", { name: "true_conflict" }))
-
-    await waitFor(() => {
-      expect(mockClassifyContradiction).toHaveBeenCalledWith("c1", "true_conflict")
-    })
   })
 
-  it("hides classify actions once a contradiction is already resolved", async () => {
-    mockListContradictions.mockResolvedValueOnce([makeContradiction({ classification: "both" })])
-    renderPage()
+  it("keeps a decided contradiction in place and says what was decided", async () => {
+    mockClassify.mockResolvedValueOnce(makeContradiction({ classification: "true_conflict" }))
+    render(<ContradictionsPage />)
 
-    await waitFor(() => {
-      expect(screen.getByText("It rained.")).toBeInTheDocument()
-    })
+    const row = within(await screen.findByRole("article"))
+    await userEvent.click(row.getByRole("button", { name: "A real conflict" }))
 
-    const row = screen.getByRole("article")
-    expect(within(row).queryByRole("button", { name: "true_conflict" })).not.toBeInTheDocument()
+    expect(await row.findByText("A real conflict", { selector: "strong" })).toBeInTheDocument()
+    expect(mockClassify).toHaveBeenCalledWith("c1", "true_conflict")
+    expect(row.queryByRole("group", { name: "Decide" })).not.toBeInTheDocument()
+  })
+
+  it("leaves the question open when the decision is not saved", async () => {
+    mockClassify.mockRejectedValueOnce(new Error("not saved"))
+    render(<ContradictionsPage />)
+
+    const row = within(await screen.findByRole("article"))
+    await userEvent.click(row.getByRole("button", { name: "Both are true" }))
+
+    expect(await row.findByRole("alert")).toHaveTextContent("not saved")
+    expect(row.getByRole("button", { name: "Both are true" })).toBeEnabled()
   })
 })

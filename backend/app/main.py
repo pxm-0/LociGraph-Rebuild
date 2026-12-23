@@ -13,6 +13,7 @@ from backend.app.api import (
     observations,
     planetarium,
     search,
+    settings,
     sources,
 )
 
@@ -30,6 +31,7 @@ def create_app() -> FastAPI:
     app.include_router(custodian.router)
     app.include_router(planetarium.router)
     app.include_router(search.router)
+    app.include_router(settings.router)
     return app
 
 

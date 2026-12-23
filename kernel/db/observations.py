@@ -99,6 +99,15 @@ class ObservationRepository(BaseRepository):
         ).scalar_one()
         return result
 
+    async def get(self, observation_id: str | UUID) -> Observation | None:
+        row = (
+            await self.conn.execute(
+                text(f"SELECT {_COLUMNS} FROM observations WHERE id = :id"),
+                {"id": str(observation_id)},
+            )
+        ).mappings().one_or_none()
+        return Observation.from_row(_as_mapping(row)) if row else None
+
     async def list(
         self,
         *,

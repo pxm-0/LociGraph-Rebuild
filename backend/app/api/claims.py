@@ -2,17 +2,21 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from backend.app.api.concepts import serialize_claim, serialize_concept, serialize_edge
+from backend.app.api.observations import serialize_observation
 from backend.app.auth.dependencies import get_current_user
 from kernel.ai.contradiction_detection import ContradictionSettings
 from kernel.concepts_promotion import CandidateNotPromotable, approve_candidate
+from kernel.db.claim_concept_edges import ClaimConceptEdgeRepository
 from kernel.db.claims import ClaimRepository
 from kernel.db.concept_candidates import ConceptCandidateRepository
 from kernel.db.concepts import ConceptRepository
 from kernel.db.jobs import JobRepository
+from kernel.db.observations import ObservationRepository
 from kernel.db.session import session
 from kernel.models import ConceptCandidate
 from worker.tasks.detect_contradictions import detect_contradictions
@@ -93,6 +97,25 @@ async def get_claim(
     if claim is None:
         raise HTTPException(status_code=404, detail="not found")
     return serialize_claim(claim)
+
+
+@router.get("/claims/{claim_id}/context")
+async def get_claim_context(
+    claim_id: UUID,
+    user_id: str = Depends(get_current_user),
+) -> dict[str, Any]:
+    async with session(user_id) as conn:
+        claim = await ClaimRepository(conn).get(claim_id)
+        if claim is None:
+            raise HTTPException(status_code=404, detail="not found")
+        observation = await ObservationRepository(conn).get(claim.observation_id)
+        repo = ConceptRepository(conn)
+        edges = await ClaimConceptEdgeRepository(conn).list_for_claim(claim_id)
+        concepts = [await repo.get(concept_id) for concept_id in {e.concept_id for e in edges}]
+        return {
+            "observation": serialize_observation(observation) if observation else None,
+            "concepts": [await serialize_concept(c, repo) for c in concepts if c is not None],
+        }
 
 
 @router.get("/concept-candidates")

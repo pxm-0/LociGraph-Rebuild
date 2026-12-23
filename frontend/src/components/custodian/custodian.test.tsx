@@ -1,175 +1,137 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { expect, vi, describe, it, beforeEach } from "vitest"
-import { ThemeProvider } from "@/lib/theme"
-import { Orb } from "@/components/custodian/Orb"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { CustodianLoggedItem } from "@/lib/types"
+import { CustodianPanel } from "./CustodianPanel"
 
 vi.mock("@/lib/api", () => ({
   createCustodianSession: vi.fn(),
-  listCustodianSessions: vi.fn().mockResolvedValue([]),
-  getCustodianMessages: vi.fn().mockResolvedValue([]),
+  listCustodianSessions: vi.fn(),
+  getCustodianMessages: vi.fn(),
   endCustodianSession: vi.fn(),
   streamCustodianMessage: vi.fn(),
-  listLoggedItems: vi.fn().mockResolvedValue([]),
+  listLoggedItems: vi.fn(),
   acceptLoggedItem: vi.fn(),
   rejectLoggedItem: vi.fn(),
 }))
 
 import {
-  createCustodianSession,
-  listCustodianSessions,
-  streamCustodianMessage,
-  listLoggedItems,
   acceptLoggedItem,
+  createCustodianSession,
+  getCustodianMessages,
+  listCustodianSessions,
+  listLoggedItems,
+  streamCustodianMessage,
 } from "@/lib/api"
 const mockCreate = vi.mocked(createCustodianSession)
-const mockList = vi.mocked(listCustodianSessions)
 const mockStream = vi.mocked(streamCustodianMessage)
+const mockItems = vi.mocked(listLoggedItems)
 
-function renderOrb() {
-  return render(
-    <ThemeProvider>
-      <Orb />
-    </ThemeProvider>,
-  )
+const SESSION = {
+  id: "s1",
+  title: null,
+  startedAt: "2024-05-12T14:32:01Z",
+  endedAt: null,
+  model: "gpt-4o-mini",
+  provider: "openai",
 }
 
-describe("Orb", () => {
+const makeProposal = (overrides: Partial<CustodianLoggedItem> = {}): CustodianLoggedItem => ({
+  id: "p1",
+  sessionId: "s1",
+  itemType: "note",
+  targetId: null,
+  content: { content: "Remember this." },
+  status: "proposed",
+  createdAt: "2024-05-12T14:32:01Z",
+  resolvedAt: null,
+  ...overrides,
+})
+
+async function ask(text: string) {
+  await userEvent.type(screen.getByLabelText("Message to the Custodian"), `${text}{Enter}`)
+}
+
+describe("CustodianPanel", () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    mockList.mockResolvedValue([])
+    mockCreate.mockReset().mockResolvedValue(SESSION)
+    mockStream.mockReset().mockImplementation(async (_id, _content, handlers) => handlers.onDone())
+    mockItems.mockReset().mockResolvedValue([])
+    vi.mocked(listCustodianSessions).mockReset().mockResolvedValue([])
+    vi.mocked(getCustodianMessages).mockReset().mockResolvedValue([])
+    vi.mocked(acceptLoggedItem).mockReset()
   })
 
-  it("opens the chat panel on click", async () => {
-    renderOrb()
-    await userEvent.click(screen.getByLabelText("Open the Custodian"))
-
-    expect(screen.getByPlaceholderText("Ask the Custodian...")).toBeInTheDocument()
-  })
-
-  it("creates a session lazily and streams a reply on first send", async () => {
-    mockCreate.mockResolvedValueOnce({
-      id: "s1",
-      title: null,
-      startedAt: "2024-05-12T14:32:01Z",
-      endedAt: null,
-      model: "gpt-4o-mini",
-      provider: "openai",
-    })
+  it("starts a conversation on the first message and shows the reply as it arrives", async () => {
     mockStream.mockImplementationOnce(async (_id, _content, handlers) => {
-      handlers.onToken("Hello")
+      handlers.onToken("Hel")
+      handlers.onToken("lo")
       handlers.onDone()
     })
+    render(<CustodianPanel onClose={() => {}} />)
+    await ask("Hi")
 
-    renderOrb()
-    await userEvent.click(screen.getByLabelText("Open the Custodian"))
-    await userEvent.type(screen.getByPlaceholderText("Ask the Custodian..."), "Hi")
-    await userEvent.keyboard("{Enter}")
-
-    await waitFor(() => {
-      expect(mockCreate).toHaveBeenCalled()
-      expect(mockStream).toHaveBeenCalledWith("s1", "Hi", expect.anything())
-      expect(screen.getByText("Hello")).toBeInTheDocument()
-    })
+    expect(await screen.findByText("Hello")).toBeInTheDocument()
+    expect(mockCreate).toHaveBeenCalledTimes(1)
+    expect(mockStream).toHaveBeenCalledWith("s1", "Hi", expect.anything())
   })
 
-  it("shows a proposal card after a turn that proposes something, and accepting removes it", async () => {
-    mockCreate.mockResolvedValueOnce({
-      id: "s1",
-      title: null,
-      startedAt: "2024-05-12T14:32:01Z",
-      endedAt: null,
-      model: "gpt-4o-mini",
-      provider: "openai",
-    })
-    const proposal = {
-      id: "p1",
-      sessionId: "s1",
-      itemType: "note",
-      targetId: null,
-      content: { content: "Remember this." },
-      status: "proposed" as const,
-      createdAt: "2024-05-12T14:32:01Z",
-      resolvedAt: null,
-    }
-    vi.mocked(listLoggedItems).mockResolvedValueOnce([]).mockResolvedValueOnce([proposal])
-    mockStream.mockImplementationOnce(async (_id, _content, handlers) => {
-      handlers.onDone()
-    })
-    vi.mocked(acceptLoggedItem).mockResolvedValueOnce({ ...proposal, status: "accepted" })
+  it("shows a proposal and what became of it", async () => {
+    mockItems.mockResolvedValue([makeProposal()])
+    vi.mocked(acceptLoggedItem).mockResolvedValueOnce(makeProposal({ status: "accepted" }))
+    render(<CustodianPanel onClose={() => {}} />)
+    await ask("log it")
 
-    renderOrb()
-    await userEvent.click(screen.getByLabelText("Open the Custodian"))
-    await userEvent.type(screen.getByPlaceholderText("Ask the Custodian..."), "log it")
-    await userEvent.keyboard("{Enter}")
-
-    await waitFor(() => {
-      expect(screen.getByText(/Save as note/)).toBeInTheDocument()
-    })
-
-    await userEvent.click(screen.getByText("Accept"))
-
-    await waitFor(() => {
-      expect(screen.getByText(/Logged: Save as note/)).toBeInTheDocument()
-    })
+    await userEvent.click(await screen.findByRole("button", { name: "Accept" }))
+    expect(await screen.findByText(/^Accepted: Save as note/)).toBeInTheDocument()
   })
 
-  it("summarizes a propose_* tool call as a generic archive-change notice, not a search", async () => {
-    mockCreate.mockResolvedValueOnce({
-      id: "s1",
-      title: null,
-      startedAt: "2024-05-12T14:32:01Z",
-      endedAt: null,
-      model: "gpt-4o-mini",
-      provider: "openai",
-    })
+  it("keeps a proposal open when accepting it fails", async () => {
+    mockItems.mockResolvedValue([makeProposal()])
+    vi.mocked(acceptLoggedItem).mockRejectedValueOnce(new Error("not saved"))
+    render(<CustodianPanel onClose={() => {}} />)
+    await ask("log it")
+
+    await userEvent.click(await screen.findByRole("button", { name: "Accept" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("not saved")
+    expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled()
+  })
+
+  it("says a proposing step is a proposal, not a search", async () => {
     mockStream.mockImplementationOnce(async (_id, _content, handlers) => {
       handlers.onToolCall("propose_note", "")
       handlers.onDone()
     })
+    render(<CustodianPanel onClose={() => {}} />)
+    await ask("log it")
 
-    renderOrb()
-    await userEvent.click(screen.getByLabelText("Open the Custodian"))
-    await userEvent.type(screen.getByPlaceholderText("Ask the Custodian..."), "log it")
-    await userEvent.keyboard("{Enter}")
-
-    await waitFor(() => {
-      expect(screen.getByText("Proposed a change to your archive")).toBeInTheDocument()
-      expect(screen.queryByText(/Searched the archive for/)).not.toBeInTheDocument()
-    })
+    expect(await screen.findByText("Proposed a change to your archive")).toBeInTheDocument()
+    expect(screen.queryByText(/Searched the archive/)).not.toBeInTheDocument()
   })
 
-  it("summarizes a contradiction_classification proposal", async () => {
-    mockCreate.mockResolvedValueOnce({
-      id: "s1",
-      title: null,
-      startedAt: "2024-05-12T14:32:01Z",
-      endedAt: null,
-      model: "gpt-4o-mini",
-      provider: "openai",
-    })
-    const proposal = {
-      id: "p1",
-      sessionId: "s1",
-      itemType: "contradiction_classification",
-      targetId: "c1",
-      content: { classification: "evolution" },
-      status: "proposed" as const,
-      createdAt: "2024-05-12T14:32:01Z",
-      resolvedAt: null,
-    }
-    vi.mocked(listLoggedItems).mockResolvedValueOnce([]).mockResolvedValueOnce([proposal])
-    mockStream.mockImplementationOnce(async (_id, _content, handlers) => {
-      handlers.onDone()
-    })
+  it("puts a contradiction decision in words", async () => {
+    mockItems.mockResolvedValue([
+      makeProposal({ itemType: "contradiction_classification", content: { classification: "evolution" } }),
+    ])
+    render(<CustodianPanel onClose={() => {}} />)
+    await ask("decide it")
+    expect(await screen.findByText('Decide the contradiction as "My view changed"')).toBeInTheDocument()
+  })
 
-    renderOrb()
-    await userEvent.click(screen.getByLabelText("Open the Custodian"))
-    await userEvent.type(screen.getByPlaceholderText("Ask the Custodian..."), "classify it")
-    await userEvent.keyboard("{Enter}")
+  it("reports a broken reply and lets the owner ask again", async () => {
+    mockStream.mockImplementationOnce(async (_id, _content, handlers) => handlers.onError("connection lost"))
+    render(<CustodianPanel onClose={() => {}} />)
+    await ask("Hi")
 
-    await waitFor(() => {
-      expect(screen.getByText("Classify contradiction as evolution")).toBeInTheDocument()
-    })
+    expect(await screen.findByRole("alert")).toHaveTextContent("The Custodian stopped: connection lost")
+    await userEvent.type(screen.getByLabelText("Message to the Custodian"), "again")
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled()
+  })
+
+  it("closes on Escape", async () => {
+    const onClose = vi.fn()
+    render(<CustodianPanel onClose={onClose} />)
+    await userEvent.type(screen.getByLabelText("Message to the Custodian"), "{Escape}")
+    expect(onClose).toHaveBeenCalled()
   })
 })

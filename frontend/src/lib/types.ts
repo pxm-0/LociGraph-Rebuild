@@ -136,6 +136,12 @@ export interface Concept {
   claimCount: number
 }
 
+/** Where a claim came from and what it supports. */
+export interface ClaimContext {
+  observation: Observation | null
+  concepts: Concept[]
+}
+
 export interface Revision {
   id: string
   conceptId: string
@@ -178,6 +184,26 @@ export interface CustodianLoggedItem {
   status: "proposed" | "accepted" | "rejected" | "superseded"
   createdAt: string
   resolvedAt: string | null
+}
+
+export type ModelJob = "extraction" | "contradiction" | "revision" | "custodian"
+
+export interface ModelOption {
+  id: string
+  name: string
+  description: string
+}
+
+export interface JobModel {
+  job: ModelJob
+  defaultModel: string
+  /** Null follows the server's default. */
+  model: string | null
+}
+
+export interface ModelSettings {
+  options: ModelOption[]
+  jobs: JobModel[]
 }
 
 export interface TrendPoint {

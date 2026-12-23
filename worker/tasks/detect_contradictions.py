@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import Any
 
 import dramatiq
 
 from kernel.ai.contradiction_detection import ContradictionSettings, get_contradiction_detector
+from kernel.ai.model_choice import model_for
 from kernel.db.claims import ClaimRepository
 from kernel.db.contradictions import ContradictionRepository
 from kernel.db.jobs import JobRepository
@@ -26,6 +28,12 @@ async def _detect_contradictions(
     settings = ContradictionSettings.from_env()
     async with session(user_id) as conn:
         await JobRepository(conn).mark_running(job_id)
+        settings = replace(
+            settings,
+            openai_contradiction_model=await model_for(
+                conn, "contradiction", settings.openai_contradiction_model
+            ),
+        )
         vector = await SemanticVectorRepository(conn).get_for_claim(claim_id)
         if vector is None:
             await JobRepository(conn).mark_completed(

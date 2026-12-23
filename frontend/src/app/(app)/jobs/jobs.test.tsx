@@ -1,127 +1,70 @@
-import { render, screen, waitFor } from "@testing-library/react"
-import { expect, vi, describe, it, beforeEach, afterEach } from "vitest"
-import type { Job, Source } from "@/lib/types"
-import JobsGraphPage from "./page"
+import { render, screen } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { makeJob, makeSource } from "@/test/fixtures"
+import JobsPage from "./page"
 
-vi.mock("@/lib/api", () => ({
-  listSources: vi.fn(),
-  listJobs: vi.fn().mockResolvedValue([]),
-}))
+vi.mock("@/lib/api", () => ({ listSources: vi.fn(), listJobs: vi.fn() }))
 
 import { listJobs, listSources } from "@/lib/api"
-const mockListSources = vi.mocked(listSources)
-const mockListJobs = vi.mocked(listJobs)
+const mockJobs = vi.mocked(listJobs)
 
-const SOURCE: Source = {
-  id: "s1",
-  sourceType: "json",
-  originalFilename: "archive_manifest.json",
-  importStatus: "VERIFIED",
-  fileSizeBytes: 2048,
-  importedAt: null,
-  observationCount: 100,
-  claimCount: 10,
-  claimExtractionStatus: "proposed",
-}
-
-function makeJob(overrides: Partial<Job> = {}): Job {
-  return {
-    id: "job-1",
-    jobType: "extract_claims",
-    status: "running",
-    attempts: 0,
-    error: null,
-    createdAt: "2024-01-01T00:00:00Z",
-    startedAt: null,
-    completedAt: null,
-    itemsCompleted: 3,
-    itemsTotal: 10,
-    sourceId: "s1",
-    ...overrides,
-  }
-}
-
-function renderPage() {
-  return render(<JobsGraphPage />)
-}
-
-describe("JobsGraphPage", () => {
+describe("JobsPage", () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    mockListJobs.mockResolvedValue([])
+    mockJobs.mockReset().mockResolvedValue([])
+    vi.mocked(listSources).mockResolvedValue([makeSource()])
   })
-
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  it("shows page title Jobs", async () => {
-    mockListSources.mockResolvedValue([])
-    renderPage()
-    expect(screen.getByText("Jobs")).toBeInTheDocument()
+  it("groups jobs by source and includes work on the whole archive", async () => {
+    mockJobs.mockResolvedValue([
+      makeJob({ id: "a", itemsCompleted: 3, itemsTotal: 10 }),
+      makeJob({ id: "b", jobType: "project_planetarium", status: "completed", sourceId: null }),
+    ])
+    render(<JobsPage />)
+
+    expect(await screen.findByText("archive.json")).toBeInTheDocument()
+    expect(screen.getByText("Whole archive")).toBeInTheDocument()
+    expect(screen.getByText("Running, 3 of 10")).toBeInTheDocument()
+    expect(screen.getByText("1 running, 1 completed")).toBeInTheDocument()
   })
 
-  it("shows the empty state when there are no active or recent jobs", async () => {
-    mockListSources.mockResolvedValue([])
-    renderPage()
+  it("puts a failure and its reason first", async () => {
+    mockJobs.mockResolvedValue([makeJob({ status: "failed", error: "The key was refused" })])
+    render(<JobsPage />)
 
-    await waitFor(() => {
-      expect(screen.getByText("No active or recent jobs.")).toBeInTheDocument()
-    })
+    expect(await screen.findByRole("heading", { name: "1 failed job" })).toBeInTheDocument()
+    expect(screen.getAllByText("The key was refused").length).toBeGreaterThan(0)
   })
 
-  it("renders one satellite node per job, colored by status, grouped under their source", async () => {
-    mockListSources.mockResolvedValue([SOURCE])
-    mockListJobs.mockImplementation(({ status } = {}) => {
-      if (status === "running") return Promise.resolve([makeJob({ id: "j1", status: "running" })])
-      if (status === "failed") {
-        return Promise.resolve([makeJob({ id: "j2", status: "failed", error: "boom" })])
-      }
-      return Promise.resolve([])
-    })
-    renderPage()
+  it("does not raise a failure that later work fixed", async () => {
+    mockJobs.mockResolvedValue([
+      makeJob({ id: "old", status: "failed", createdAt: "2024-01-01T00:00:00Z" }),
+      makeJob({ id: "new", status: "completed", createdAt: "2024-01-02T00:00:00Z" }),
+    ])
+    render(<JobsPage />)
 
-    await waitFor(() => {
-      expect(screen.getByText("archive_manifest.json")).toBeInTheDocument()
-    })
-
-    const nodes = screen.getAllByTestId("job-node")
-    expect(nodes).toHaveLength(2)
-    expect(nodes.map((n) => n.getAttribute("data-status")).sort()).toEqual(["failed", "running"])
+    await screen.findByText("archive.json")
+    expect(screen.queryByRole("heading", { name: /failed job/ })).not.toBeInTheDocument()
   })
 
-  it("caps recent terminal jobs per source and shows a hidden-count note", async () => {
-    mockListSources.mockResolvedValue([SOURCE])
-    const manyCompleted = Array.from({ length: 8 }, (_, i) =>
-      makeJob({ id: `done-${i}`, status: "completed", createdAt: `2024-01-0${i + 1}T00:00:00Z` })
-    )
-    mockListJobs.mockImplementation(({ status } = {}) =>
-      Promise.resolve(status === "completed" ? manyCompleted : [])
-    )
-    renderPage()
-
-    await waitFor(() => {
-      expect(screen.getAllByTestId("job-node")).toHaveLength(5)
-    })
-    expect(screen.getByText("+3 older")).toBeInTheDocument()
+  it("points an empty page to Import", async () => {
+    render(<JobsPage />)
+    expect(await screen.findByRole("link", { name: "import a source" })).toHaveAttribute("href", "/import")
   })
 
-  it("shows an inline error when a fetch fails", async () => {
-    mockListSources.mockRejectedValue(new Error("network error"))
-    renderPage()
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toBeInTheDocument()
-    })
+  it("shows an error when the jobs fail to load", async () => {
+    mockJobs.mockRejectedValue(new Error("network error"))
+    render(<JobsPage />)
+    expect(await screen.findByRole("alert")).toHaveTextContent("network error")
   })
 
   it("refreshes on an interval", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    mockListSources.mockResolvedValue([])
-    renderPage()
-
-    await vi.waitFor(() => expect(mockListSources).toHaveBeenCalledTimes(1))
+    render(<JobsPage />)
+    await vi.waitFor(() => expect(mockJobs).toHaveBeenCalledTimes(1))
     await vi.advanceTimersByTimeAsync(3000)
-    await vi.waitFor(() => expect(mockListSources).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(mockJobs).toHaveBeenCalledTimes(2))
   })
 })

@@ -1,20 +1,21 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { DashboardData } from "@/lib/dashboard"
 
-// Stub the R3F mini-planetarium (dynamic import) and the aggregator.
-vi.mock("next/dynamic", () => ({
-  default: () => () => <div data-testid="mini-planetarium" />,
+vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard" }))
+vi.mock("@/lib/api", () => ({
+  listConceptCandidates: vi.fn(),
+  getContradictionsCount: vi.fn(),
+  listJobs: vi.fn(),
 }))
-vi.mock("@/lib/dashboard", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/dashboard")>()
-  return { ...actual, loadDashboard: vi.fn() }
-})
+vi.mock("@/lib/dashboard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/dashboard")>()),
+  loadDashboard: vi.fn(),
+}))
 
-import DashboardPage from "./page"
+import { getContradictionsCount, listConceptCandidates, listJobs } from "@/lib/api"
 import { loadDashboard } from "@/lib/dashboard"
-
-const mockLoad = vi.mocked(loadDashboard)
+import OverviewPage from "./page"
 
 const DATA: DashboardData = {
   summary: {
@@ -27,37 +28,53 @@ const DATA: DashboardData = {
   },
   trends: {
     window_days: 30,
-    series: { sources: [], claims: [], concepts: [], contradictions: [] },
+    series: { sources: [], claims: [{ date: "2024-05-12", count: 3 }], concepts: [], contradictions: [] },
   },
-  needsAttention: { contradictions: 0, jobs: 0, candidates: 0 },
-  activity: [],
+  activity: [{ kind: "claim", label: "I ran today.", at: "2024-05-12T00:00:00Z", href: "/claims/c1" }],
 }
 
-describe("DashboardPage", () => {
+describe("OverviewPage", () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.mocked(loadDashboard).mockReset().mockResolvedValue(DATA)
+    vi.mocked(listConceptCandidates).mockReset().mockResolvedValue([])
+    vi.mocked(getContradictionsCount).mockReset().mockResolvedValue(0)
+    vi.mocked(listJobs).mockReset().mockResolvedValue([])
   })
 
-  it("renders the grid overview after load", async () => {
-    mockLoad.mockResolvedValueOnce(DATA)
-    render(<DashboardPage />)
-    await waitFor(() => {
-      expect(screen.getByText("Archive Overview")).toBeInTheDocument()
-      expect(screen.getByText("7")).toBeInTheDocument() // source count
-      expect(screen.getByText(/All clear/i)).toBeInTheDocument()
-    })
+  it("shows totals with this week's change, and links activity to real pages", async () => {
+    render(<OverviewPage />)
+    expect(await screen.findByRole("row", { name: "Claims 42 +3" })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /I ran today/ })).toHaveAttribute("href", "/claims/c1")
   })
 
-  it("shows skeletons while loading", () => {
-    mockLoad.mockImplementation(() => new Promise(() => {}))
-    const { container } = render(<DashboardPage />)
-    expect(container.querySelector('[class*="animate"]') ?? container.firstChild).toBeTruthy()
-    expect(screen.queryByText("Archive Overview")).not.toBeInTheDocument()
+  it("names what is waiting", async () => {
+    vi.mocked(getContradictionsCount).mockResolvedValue(2)
+    render(<OverviewPage />)
+    expect(await screen.findByRole("link", { name: "2 contradictions left open" })).toHaveAttribute(
+      "href",
+      "/contradictions",
+    )
   })
 
-  it("shows an inline error when the load fails", async () => {
-    mockLoad.mockRejectedValueOnce(new Error("network failure"))
-    render(<DashboardPage />)
-    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument())
+  it("says nothing is waiting only when that is known", async () => {
+    render(<OverviewPage />)
+    expect(await screen.findByText("Nothing is waiting for you.")).toBeInTheDocument()
+  })
+
+  it("does not claim all is clear when the counts fail to load", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    vi.mocked(listJobs).mockRejectedValue(new Error("down"))
+    render(<OverviewPage />)
+
+    await screen.findByText("In your archive")
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+    expect(screen.queryByText("Nothing is waiting for you.")).not.toBeInTheDocument()
+    warn.mockRestore()
+  })
+
+  it("shows an error when the overview fails", async () => {
+    vi.mocked(loadDashboard).mockRejectedValue(new Error("network failure"))
+    render(<OverviewPage />)
+    expect(await screen.findByRole("alert")).toHaveTextContent("network failure")
   })
 })

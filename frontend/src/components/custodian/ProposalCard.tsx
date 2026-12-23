@@ -2,7 +2,10 @@
 
 import { useState } from "react"
 import { acceptLoggedItem, rejectLoggedItem } from "@/lib/api"
+import { notifyAttentionChanged } from "@/lib/attention"
+import { errorText, label } from "@/lib/format"
 import type { CustodianLoggedItem } from "@/lib/types"
+import { Button } from "@/components/ui/Button"
 
 function summarize(item: CustodianLoggedItem): string {
   const c = item.content
@@ -12,11 +15,11 @@ function summarize(item: CustodianLoggedItem): string {
     case "note":
       return `Save as note: "${c.content}"`
     case "claim":
-      return `Log as claim (${c.claim_type}, ${c.assertion_type}): "${c.claim_text}"`
+      return `Log as claim (${label(String(c.claim_type))}, ${label(String(c.assertion_type))}): "${c.claim_text}"`
     case "task":
       return `Log as task: "${c.claim_text}"`
     case "concept_candidate":
-      return `Link to concept "${c.candidate_name}" (${c.concept_type})`
+      return `Link to concept "${c.candidate_name}" (${label(String(c.concept_type))})`
     case "reality_assertion":
       return "Mark this claim as reality"
     case "perception_assertion":
@@ -26,58 +29,59 @@ function summarize(item: CustodianLoggedItem): string {
     case "importance_signal":
       return `Pin this ${c.target_type} as important`
     case "contradiction_classification":
-      return `Classify contradiction as ${c.classification}`
+      return `Decide the contradiction as "${label(String(c.classification))}"`
     default:
-      return item.itemType
+      return label(item.itemType)
   }
 }
 
-export function ProposalCard({
-  item,
-  onResolved,
-}: {
+interface ProposalCardProps {
   item: CustodianLoggedItem
   onResolved: (item: CustodianLoggedItem) => void
-}) {
+}
+
+/** The Custodian only proposes. Nothing changes until the owner accepts. */
+export function ProposalCard({ item, onResolved }: ProposalCardProps) {
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  async function accept() {
+  async function resolve(action: (id: string) => Promise<CustodianLoggedItem>) {
     setBusy(true)
-    onResolved(await acceptLoggedItem(item.id))
-  }
-
-  async function reject() {
-    setBusy(true)
-    onResolved(await rejectLoggedItem(item.id))
+    setError(null)
+    try {
+      onResolved(await action(item.id))
+      notifyAttentionChanged()
+    } catch (err: unknown) {
+      setError(errorText(err, "That was not saved. Try again."))
+      setBusy(false)
+    }
   }
 
   if (item.status !== "proposed") {
+    const verb = item.status === "accepted" ? "Accepted" : label(item.status)
     return (
-      <div className="text-xs text-muted italic px-3 py-2 border border-hairline rounded-meridian">
-        {item.status === "accepted" ? `Logged: ${summarize(item)}` : "Rejected"}
-      </div>
+      <p className="text-sm text-muted">
+        {verb}: {summarize(item)}
+      </p>
     )
   }
 
   return (
-    <div className="border border-hairline rounded-meridian px-3 py-2 space-y-2">
-      <div className="text-sm text-ink">{summarize(item)}</div>
-      <div className="flex gap-2">
-        <button
-          onClick={accept}
-          disabled={busy}
-          className="px-2 py-1 rounded-meridian bg-accent text-canvas text-xs font-ui disabled:opacity-50"
-        >
+    <div className="rounded-control bg-canvas p-3">
+      <p className="break-words">{summarize(item)}</p>
+      <div className="mt-3 flex gap-2">
+        <Button disabled={busy} onClick={() => resolve(acceptLoggedItem)}>
           Accept
-        </button>
-        <button
-          onClick={reject}
-          disabled={busy}
-          className="px-2 py-1 rounded-meridian border border-hairline text-muted text-xs font-ui disabled:opacity-50"
-        >
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={() => resolve(rejectLoggedItem)}>
           Reject
-        </button>
+        </Button>
       </div>
+      {error !== null && (
+        <p role="alert" className="mt-2 text-sm font-semibold text-open-ink">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

@@ -26,18 +26,18 @@ test.skip(
 test("login, import a JSON source, see it in Sources", async ({ page }) => {
   await page.goto("/login")
   await page.getByLabel(/password/i).fill(PASSWORD)
-  await page.getByRole("button", { name: /enter archive/i }).click()
-  await expect(page).toHaveURL(/\/dashboard/)
+  await page.getByRole("button", { name: /open the archive/i }).click()
+  await expect(page).toHaveURL(/\/planetarium/)
 
   await page.goto("/import")
-  await page.getByLabel(/source type/i).selectOption("json")
   await page.setInputFiles('input[type="file"]', {
     name: "e2e.json",
     mimeType: "application/json",
     buffer: Buffer.from('[{"text":"hello e2e"}]'),
   })
-  await page.getByRole("button", { name: /upload|browse|import/i }).first().click()
-  await expect(page.getByText(/PENDING|pending/)).toBeVisible()
+  await page.getByLabel("Source type for e2e.json").selectOption("json")
+  await page.getByRole("button", { name: "Import" }).click()
+  await expect(page.getByText("1 imported")).toBeVisible()
 
   await page.goto("/sources")
   await expect(page.getByText("e2e.json")).toBeVisible()

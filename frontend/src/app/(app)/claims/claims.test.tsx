@@ -1,141 +1,89 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { expect, vi, describe, it, beforeEach } from "vitest"
-import { ThemeProvider } from "@/lib/theme"
-import type { Claim } from "@/lib/types"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { makeClaim } from "@/test/fixtures"
 import ClaimsPage from "./page"
 
 vi.mock("@/lib/api", () => ({
   listClaims: vi.fn(),
-  getClaimsCount: vi.fn().mockResolvedValue(0),
-  listConceptCandidates: vi.fn().mockResolvedValue([]),
+  getClaimsCount: vi.fn(),
+  listSources: vi.fn().mockResolvedValue([]),
 }))
 
 import { getClaimsCount, listClaims } from "@/lib/api"
-const mockListClaims = vi.mocked(listClaims)
-const mockGetClaimsCount = vi.mocked(getClaimsCount)
+const mockList = vi.mocked(listClaims)
+const mockCount = vi.mocked(getClaimsCount)
 
-function makeClaims(count: number, offset = 0): Claim[] {
-  return Array.from({ length: count }, (_, i) => ({
-    id: `c${offset + i}`,
-    sourceId: "src-1",
-    observationId: "obs-1",
-    claimText: `claim ${offset + i}`,
-    claimType: "fact",
-    assertionType: "reality",
-    confidence: 0.9,
-    extractionMethod: "llm",
-    modelName: null,
-    promptVersion: null,
-    status: "proposed",
-    createdAt: "2024-05-12T14:32:01Z",
-  }))
-}
-
-function renderPage() {
-  return render(
-    <ThemeProvider>
-      <ClaimsPage />
-    </ThemeProvider>,
+const makeClaims = (count: number, offset = 0) =>
+  Array.from({ length: count }, (_, i) =>
+    makeClaim({ id: `c${offset + i}`, claimText: `claim ${offset + i}` }),
   )
-}
 
 describe("ClaimsPage", () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    mockList.mockReset()
+    mockCount.mockReset().mockResolvedValue(0)
   })
 
-  it("loads the first page with limit/offset and shows claim text", async () => {
-    mockListClaims.mockResolvedValueOnce(makeClaims(2))
-    renderPage()
+  it("links each claim to its own page and its source", async () => {
+    mockList.mockResolvedValueOnce(makeClaims(1))
+    render(<ClaimsPage />)
 
-    await waitFor(() => {
-      expect(mockListClaims).toHaveBeenCalledTimes(1)
-      expect(mockListClaims).toHaveBeenCalledWith({ limit: 100, offset: 0 })
-      expect(screen.getByText("claim 0")).toBeInTheDocument()
-    })
+    expect(await screen.findByRole("link", { name: "claim 0" })).toHaveAttribute("href", "/claims/c0")
+    expect(screen.getByRole("link", { name: "Source" })).toHaveAttribute("href", "/observations?source=src-1")
   })
 
-  it("shows Load more when a full page is returned, and appends the next page on click", async () => {
-    mockListClaims.mockResolvedValueOnce(makeClaims(100))
-    mockGetClaimsCount.mockResolvedValueOnce(150)
-    renderPage()
+  it("asks the server for the chosen facet and type, not only the loaded rows", async () => {
+    mockList.mockResolvedValue(makeClaims(1))
+    render(<ClaimsPage />)
+    await screen.findByText("claim 0")
 
-    await waitFor(() => {
-      expect(screen.getByText("claim 0")).toBeInTheDocument()
-    })
+    await userEvent.click(screen.getByRole("button", { name: "Perception" }))
+    await userEvent.selectOptions(screen.getByLabelText("Type"), "decision")
 
-    const loadMoreBtn = screen.getByRole("button", { name: /load more/i })
-    mockListClaims.mockResolvedValueOnce(makeClaims(50, 100))
-    await userEvent.click(loadMoreBtn)
-
-    await waitFor(() => {
-      expect(mockListClaims).toHaveBeenCalledWith({ limit: 100, offset: 100 })
-      expect(screen.getByText("claim 0")).toBeInTheDocument()
-      expect(screen.getByText("claim 100")).toBeInTheDocument()
-    })
+    await waitFor(() =>
+      expect(mockList).toHaveBeenLastCalledWith({
+        assertionType: "perception",
+        claimType: "decision",
+        limit: 100,
+        offset: 0,
+      }),
+    )
+    expect(mockCount).toHaveBeenLastCalledWith({ assertionType: "perception", claimType: "decision" })
   })
 
-  it("does not show Load more when the first page is short", async () => {
-    mockListClaims.mockResolvedValueOnce(makeClaims(10))
-    mockGetClaimsCount.mockResolvedValueOnce(10)
-    renderPage()
+  it("appends the next page and then stops offering more", async () => {
+    mockList.mockResolvedValueOnce(makeClaims(100)).mockResolvedValueOnce(makeClaims(10, 100))
+    mockCount.mockResolvedValue(110)
+    render(<ClaimsPage />)
+    expect(await screen.findByText("100 of 110")).toBeInTheDocument()
 
-    await waitFor(() => {
-      expect(screen.getByText("claim 0")).toBeInTheDocument()
-    })
+    await userEvent.click(screen.getByRole("button", { name: "Load more" }))
 
-    expect(screen.queryByRole("button", { name: /load more/i })).not.toBeInTheDocument()
+    expect(await screen.findByText("claim 109")).toBeInTheDocument()
+    expect(screen.getByText("claim 0")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument()
   })
 
-  it("hides Load more after a short subsequent page is loaded", async () => {
-    mockListClaims.mockResolvedValueOnce(makeClaims(100))
-    mockGetClaimsCount.mockResolvedValueOnce(110)
-    renderPage()
+  it("keeps the loaded claims when the next page fails", async () => {
+    mockList.mockResolvedValueOnce(makeClaims(100)).mockRejectedValueOnce(new Error("network error"))
+    mockCount.mockResolvedValue(150)
+    render(<ClaimsPage />)
 
-    const loadMoreBtn = await screen.findByRole("button", { name: /load more/i })
-    mockListClaims.mockResolvedValueOnce(makeClaims(10, 100))
-    await userEvent.click(loadMoreBtn)
+    await userEvent.click(await screen.findByRole("button", { name: "Load more" }))
 
-    await waitFor(() => {
-      expect(screen.getByText("claim 100")).toBeInTheDocument()
-      expect(screen.queryByRole("button", { name: /load more/i })).not.toBeInTheDocument()
-    })
+    expect(await screen.findByRole("alert")).toHaveTextContent("network error")
+    expect(screen.getByText("claim 0")).toBeInTheDocument()
   })
 
-  it("shows inline error when loadMore fetch fails", async () => {
-    mockListClaims.mockResolvedValueOnce(makeClaims(100))
-    mockGetClaimsCount.mockResolvedValueOnce(150)
-    renderPage()
+  it("says when the text filter covers only part of the archive", async () => {
+    mockList.mockResolvedValueOnce(makeClaims(100))
+    mockCount.mockResolvedValue(150)
+    render(<ClaimsPage />)
+    await screen.findByText("claim 0")
 
-    const loadMoreBtn = await screen.findByRole("button", { name: /load more/i })
-    mockListClaims.mockRejectedValueOnce(new Error("network error"))
-    await userEvent.click(loadMoreBtn)
+    await userEvent.type(screen.getByLabelText("Filter the claims shown"), "zebra")
 
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toBeInTheDocument()
-    })
-  })
-
-  it("filters by assertion type", async () => {
-    const reality = { ...makeClaims(1)[0], id: "c-reality", claimText: "reality claim", assertionType: "reality" }
-    const perception = {
-      ...makeClaims(1)[0],
-      id: "c-perception",
-      claimText: "perception claim",
-      assertionType: "perception",
-    }
-    mockListClaims.mockResolvedValueOnce([reality, perception])
-    renderPage()
-
-    await waitFor(() => {
-      expect(screen.getByText("reality claim")).toBeInTheDocument()
-      expect(screen.getByText("perception claim")).toBeInTheDocument()
-    })
-
-    await userEvent.click(screen.getByRole("button", { name: "perception" }))
-
-    expect(screen.queryByText("reality claim")).not.toBeInTheDocument()
-    expect(screen.getByText("perception claim")).toBeInTheDocument()
+    expect(screen.getByText(/None of the claims loaded so far/)).toBeInTheDocument()
   })
 })

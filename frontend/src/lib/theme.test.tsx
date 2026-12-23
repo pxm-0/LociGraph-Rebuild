@@ -9,17 +9,18 @@ function Probe() {
 
 beforeEach(() => localStorage.clear())
 
-test("defaults to hearth and toggles to meridian", async () => {
+test("defaults to light and toggles to dark", async () => {
   render(<ThemeProvider><Probe /></ThemeProvider>)
   const btn = screen.getByRole("button")
-  expect(btn).toHaveTextContent("mode:hearth")
+  expect(btn).toHaveTextContent("mode:light")
   await act(async () => btn.click())
-  expect(btn).toHaveTextContent("mode:meridian")
-  expect(localStorage.getItem("locigraph-mode")).toBe("meridian")
+  expect(btn).toHaveTextContent("mode:dark")
+  expect(document.documentElement.dataset.mode).toBe("dark")
+  expect(localStorage.getItem("locigraph-mode")).toBe("dark")
 })
 
-test("reads persisted mode on mount", () => {
+test("keeps the choice stored by the retired dark look", () => {
   localStorage.setItem("locigraph-mode", "meridian")
   render(<ThemeProvider><Probe /></ThemeProvider>)
-  expect(screen.getByRole("button")).toHaveTextContent("mode:meridian")
+  expect(screen.getByRole("button")).toHaveTextContent("mode:dark")
 })

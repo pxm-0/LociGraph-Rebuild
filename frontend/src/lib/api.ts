@@ -1,5 +1,6 @@
 import type {
   Claim,
+  ClaimContext,
   Concept,
   ConceptCandidate,
   Contradiction,
@@ -10,6 +11,10 @@ import type {
   DashboardTrends,
   TrendSeriesKey,
   Job,
+  JobModel,
+  ModelJob,
+  ModelOption,
+  ModelSettings,
   Observation,
   PlanetariumNode,
   PlanetariumNodeDetail,
@@ -137,7 +142,8 @@ export async function login(password: string): Promise<{ userId: string }> {
 }
 
 export async function logout(): Promise<void> {
-  await req("/auth/logout", { method: "POST" })
+  const r = await req("/auth/logout", { method: "POST" })
+  if (!r.ok) throw await readError(r, "logout failed")
 }
 
 export async function me(): Promise<{ userId: string } | null> {
@@ -279,10 +285,26 @@ export async function getClaim(id: string): Promise<Claim | null> {
   return toClaim(await r.json())
 }
 
-export async function listConceptCandidates(q: { sourceId?: string; status?: string } = {}): Promise<ConceptCandidate[]> {
+export async function getClaimContext(id: string): Promise<ClaimContext> {
+  const r = await req(`/claims/${id}/context`)
+  if (!r.ok) throw await readError(r, "getClaimContext failed")
+  const d = (await r.json()) as {
+    observation: Record<string, unknown> | null
+    concepts: Record<string, unknown>[]
+  }
+  return {
+    observation: d.observation ? toObservation(d.observation) : null,
+    concepts: d.concepts.map(toConcept),
+  }
+}
+
+export async function listConceptCandidates(
+  q: { sourceId?: string; status?: string; limit?: number } = {}
+): Promise<ConceptCandidate[]> {
   const params = new URLSearchParams()
   if (q.sourceId) params.set("source_id", q.sourceId)
   if (q.status) params.set("status", q.status)
+  if (q.limit != null) params.set("limit", String(q.limit))
   const r = await req(`/concept-candidates?${params.toString()}`)
   if (!r.ok) throw await readError(r, "listConceptCandidates failed")
   return (await r.json()).map(toConceptCandidate)
@@ -691,4 +713,29 @@ export async function rejectLoggedItem(itemId: string): Promise<CustodianLoggedI
   const r = await req(`/custodian/logged-items/${itemId}/reject`, { method: "POST" })
   if (!r.ok) throw await readError(r, "rejectLoggedItem failed")
   return toCustodianLoggedItem(await r.json())
+}
+
+function toJobModel(d: Record<string, unknown>): JobModel {
+  return {
+    job: d.job as ModelJob,
+    defaultModel: String(d.default_model),
+    model: (d.model as string | null) ?? null,
+  }
+}
+
+export async function getModelSettings(): Promise<ModelSettings> {
+  const r = await req("/settings/models")
+  if (!r.ok) throw await readError(r, "The settings did not load.")
+  const body = (await r.json()) as { options: ModelOption[]; jobs: Record<string, unknown>[] }
+  return { options: body.options, jobs: body.jobs.map(toJobModel) }
+}
+
+export async function setJobModel(job: ModelJob, model: string | null): Promise<JobModel> {
+  const r = await req(`/settings/models/${job}`, {
+    method: "PUT",
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ model }),
+  })
+  if (!r.ok) throw await readError(r, "The choice was not saved.")
+  return toJobModel(await r.json())
 }
