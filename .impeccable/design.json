@@ -1,0 +1,781 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T18:36:48Z",
+  "title": "Design System: LociGraph",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Pale Lapis",
+        "canonical": "rgb(233 237 251)",
+        "tonalRamp": [
+          "oklch(15% 0.009 273)",
+          "oklch(26% 0.014 273)",
+          "oklch(38% 0.019 273)",
+          "oklch(49% 0.019 273)",
+          "oklch(61% 0.019 273)",
+          "oklch(72% 0.015 273)",
+          "oklch(84% 0.010 273)",
+          "oklch(95% 0.004 273)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Reading Surface",
+        "canonical": "rgb(255 255 255)",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(26% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(49% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "surface-hover": {
+        "role": "neutral",
+        "displayName": "Reading Surface, hover",
+        "canonical": "rgb(241 244 253)",
+        "tonalRamp": [
+          "oklch(15% 0.006 271)",
+          "oklch(26% 0.009 271)",
+          "oklch(38% 0.012 271)",
+          "oklch(49% 0.012 271)",
+          "oklch(61% 0.012 271)",
+          "oklch(72% 0.010 271)",
+          "oklch(84% 0.006 271)",
+          "oklch(95% 0.002 271)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Lapis Ink",
+        "canonical": "rgb(20 26 51)",
+        "tonalRamp": [
+          "oklch(15% 0.022 272)",
+          "oklch(26% 0.037 272)",
+          "oklch(38% 0.049 272)",
+          "oklch(49% 0.049 272)",
+          "oklch(61% 0.049 272)",
+          "oklch(72% 0.039 272)",
+          "oklch(84% 0.025 272)",
+          "oklch(95% 0.010 272)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Lapis",
+        "canonical": "rgb(76 86 120)",
+        "tonalRamp": [
+          "oklch(15% 0.026 271)",
+          "oklch(26% 0.043 271)",
+          "oklch(38% 0.057 271)",
+          "oklch(49% 0.057 271)",
+          "oklch(61% 0.057 271)",
+          "oklch(72% 0.046 271)",
+          "oklch(84% 0.029 271)",
+          "oklch(95% 0.011 271)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "rgb(203 212 240)",
+        "tonalRamp": [
+          "oklch(15% 0.018 271)",
+          "oklch(26% 0.030 271)",
+          "oklch(38% 0.040 271)",
+          "oklch(49% 0.040 271)",
+          "oklch(61% 0.040 271)",
+          "oklch(72% 0.032 271)",
+          "oklch(84% 0.020 271)",
+          "oklch(95% 0.008 271)"
+        ]
+      },
+      "control": {
+        "role": "neutral",
+        "displayName": "Control Line",
+        "canonical": "rgb(116 131 184)",
+        "tonalRamp": [
+          "oklch(15% 0.037 272)",
+          "oklch(26% 0.062 272)",
+          "oklch(38% 0.082 272)",
+          "oklch(49% 0.082 272)",
+          "oklch(61% 0.082 272)",
+          "oklch(72% 0.066 272)",
+          "oklch(84% 0.041 272)",
+          "oklch(95% 0.016 272)"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Lapis",
+        "canonical": "rgb(34 55 143)",
+        "tonalRamp": [
+          "oklch(15% 0.066 268)",
+          "oklch(26% 0.111 268)",
+          "oklch(38% 0.148 268)",
+          "oklch(49% 0.148 268)",
+          "oklch(61% 0.148 268)",
+          "oklch(72% 0.118 268)",
+          "oklch(84% 0.074 268)",
+          "oklch(95% 0.030 268)"
+        ]
+      },
+      "accent-ink": {
+        "role": "neutral",
+        "displayName": "On Lapis",
+        "canonical": "rgb(255 255 255)",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(26% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(49% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "shell": {
+        "role": "primary",
+        "displayName": "Lapis Shell",
+        "canonical": "rgb(34 55 143)",
+        "tonalRamp": [
+          "oklch(15% 0.066 268)",
+          "oklch(26% 0.111 268)",
+          "oklch(38% 0.148 268)",
+          "oklch(49% 0.148 268)",
+          "oklch(61% 0.148 268)",
+          "oklch(72% 0.118 268)",
+          "oklch(84% 0.074 268)",
+          "oklch(95% 0.030 268)"
+        ]
+      },
+      "shell-hover": {
+        "role": "primary",
+        "displayName": "Lapis Shell, hover",
+        "canonical": "rgb(50 73 168)",
+        "tonalRamp": [
+          "oklch(15% 0.070 269)",
+          "oklch(26% 0.116 269)",
+          "oklch(38% 0.155 269)",
+          "oklch(49% 0.155 269)",
+          "oklch(61% 0.155 269)",
+          "oklch(72% 0.124 269)",
+          "oklch(84% 0.077 269)",
+          "oklch(95% 0.031 269)"
+        ]
+      },
+      "shell-ink": {
+        "role": "neutral",
+        "displayName": "Shell Ink",
+        "canonical": "rgb(222 229 251)",
+        "tonalRamp": [
+          "oklch(15% 0.014 272)",
+          "oklch(26% 0.023 272)",
+          "oklch(38% 0.031 272)",
+          "oklch(49% 0.031 272)",
+          "oklch(61% 0.031 272)",
+          "oklch(72% 0.025 272)",
+          "oklch(84% 0.015 272)",
+          "oklch(95% 0.006 272)"
+        ]
+      },
+      "waiting": {
+        "role": "tertiary",
+        "displayName": "Waiting Yellow",
+        "canonical": "rgb(255 210 63)",
+        "tonalRamp": [
+          "oklch(15% 0.073 91)",
+          "oklch(26% 0.121 91)",
+          "oklch(38% 0.162 91)",
+          "oklch(49% 0.162 91)",
+          "oklch(61% 0.162 91)",
+          "oklch(72% 0.129 91)",
+          "oklch(84% 0.081 91)",
+          "oklch(95% 0.032 91)"
+        ]
+      },
+      "reality": {
+        "role": "secondary",
+        "displayName": "Reality Green",
+        "canonical": "rgb(15 107 82)",
+        "tonalRamp": [
+          "oklch(15% 0.041 169)",
+          "oklch(26% 0.068 169)",
+          "oklch(38% 0.090 169)",
+          "oklch(49% 0.090 169)",
+          "oklch(61% 0.090 169)",
+          "oklch(72% 0.072 169)",
+          "oklch(84% 0.045 169)",
+          "oklch(95% 0.018 169)"
+        ]
+      },
+      "perception": {
+        "role": "secondary",
+        "displayName": "Perception Ochre",
+        "canonical": "rgb(138 75 0)",
+        "tonalRamp": [
+          "oklch(15% 0.051 60)",
+          "oklch(26% 0.084 60)",
+          "oklch(38% 0.112 60)",
+          "oklch(49% 0.112 60)",
+          "oklch(61% 0.112 60)",
+          "oklch(72% 0.090 60)",
+          "oklch(84% 0.056 60)",
+          "oklch(95% 0.022 60)"
+        ]
+      },
+      "interpretation": {
+        "role": "secondary",
+        "displayName": "Interpretation Plum",
+        "canonical": "rgb(122 47 111)",
+        "tonalRamp": [
+          "oklch(15% 0.059 334)",
+          "oklch(26% 0.099 334)",
+          "oklch(38% 0.132 334)",
+          "oklch(49% 0.132 334)",
+          "oklch(61% 0.132 334)",
+          "oklch(72% 0.106 334)",
+          "oklch(84% 0.066 334)",
+          "oklch(95% 0.026 334)"
+        ]
+      },
+      "open": {
+        "role": "tertiary",
+        "displayName": "Open Coral",
+        "canonical": "rgb(255 220 214)",
+        "tonalRamp": [
+          "oklch(15% 0.018 29)",
+          "oklch(26% 0.030 29)",
+          "oklch(38% 0.040 29)",
+          "oklch(49% 0.040 29)",
+          "oklch(61% 0.040 29)",
+          "oklch(72% 0.032 29)",
+          "oklch(84% 0.020 29)",
+          "oklch(95% 0.008 29)"
+        ]
+      },
+      "open-ink": {
+        "role": "tertiary",
+        "displayName": "Open Ink",
+        "canonical": "rgb(160 29 16)",
+        "tonalRamp": [
+          "oklch(15% 0.076 30)",
+          "oklch(26% 0.126 30)",
+          "oklch(38% 0.168 30)",
+          "oklch(49% 0.168 30)",
+          "oklch(61% 0.168 30)",
+          "oklch(72% 0.134 30)",
+          "oklch(84% 0.084 30)",
+          "oklch(95% 0.034 30)"
+        ]
+      },
+      "canvas-dark": {
+        "role": "neutral",
+        "displayName": "Pale Lapis (dark mode)",
+        "canonical": "rgb(16 21 43)",
+        "tonalRamp": [
+          "oklch(15% 0.020 272)",
+          "oklch(26% 0.033 272)",
+          "oklch(38% 0.044 272)",
+          "oklch(49% 0.044 272)",
+          "oklch(61% 0.044 272)",
+          "oklch(72% 0.036 272)",
+          "oklch(84% 0.022 272)",
+          "oklch(95% 0.009 272)"
+        ]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Reading Surface (dark mode)",
+        "canonical": "rgb(24 32 64)",
+        "tonalRamp": [
+          "oklch(15% 0.028 271)",
+          "oklch(26% 0.046 271)",
+          "oklch(38% 0.061 271)",
+          "oklch(49% 0.061 271)",
+          "oklch(61% 0.061 271)",
+          "oklch(72% 0.049 271)",
+          "oklch(84% 0.031 271)",
+          "oklch(95% 0.012 271)"
+        ]
+      },
+      "surface-hover-dark": {
+        "role": "neutral",
+        "displayName": "Reading Surface, hover (dark mode)",
+        "canonical": "rgb(33 43 82)",
+        "tonalRamp": [
+          "oklch(15% 0.032 271)",
+          "oklch(26% 0.054 271)",
+          "oklch(38% 0.072 271)",
+          "oklch(49% 0.072 271)",
+          "oklch(61% 0.072 271)",
+          "oklch(72% 0.057 271)",
+          "oklch(84% 0.036 271)",
+          "oklch(95% 0.014 271)"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Lapis Ink (dark mode)",
+        "canonical": "rgb(232 236 251)",
+        "tonalRamp": [
+          "oklch(15% 0.009 274)",
+          "oklch(26% 0.015 274)",
+          "oklch(38% 0.021 274)",
+          "oklch(49% 0.021 274)",
+          "oklch(61% 0.021 274)",
+          "oklch(72% 0.017 274)",
+          "oklch(84% 0.010 274)",
+          "oklch(95% 0.004 274)"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Muted Lapis (dark mode)",
+        "canonical": "rgb(171 182 221)",
+        "tonalRamp": [
+          "oklch(15% 0.026 273)",
+          "oklch(26% 0.043 273)",
+          "oklch(38% 0.057 273)",
+          "oklch(49% 0.057 273)",
+          "oklch(61% 0.057 273)",
+          "oklch(72% 0.046 273)",
+          "oklch(84% 0.028 273)",
+          "oklch(95% 0.011 273)"
+        ]
+      },
+      "hairline-dark": {
+        "role": "neutral",
+        "displayName": "Hairline (dark mode)",
+        "canonical": "rgb(49 61 110)",
+        "tonalRamp": [
+          "oklch(15% 0.038 271)",
+          "oklch(26% 0.064 271)",
+          "oklch(38% 0.085 271)",
+          "oklch(49% 0.085 271)",
+          "oklch(61% 0.085 271)",
+          "oklch(72% 0.068 271)",
+          "oklch(84% 0.043 271)",
+          "oklch(95% 0.017 271)"
+        ]
+      },
+      "control-dark": {
+        "role": "neutral",
+        "displayName": "Control Line (dark mode)",
+        "canonical": "rgb(109 125 184)",
+        "tonalRamp": [
+          "oklch(15% 0.041 272)",
+          "oklch(26% 0.069 272)",
+          "oklch(38% 0.092 272)",
+          "oklch(49% 0.092 272)",
+          "oklch(61% 0.092 272)",
+          "oklch(72% 0.074 272)",
+          "oklch(84% 0.046 272)",
+          "oklch(95% 0.018 272)"
+        ]
+      },
+      "accent-dark": {
+        "role": "primary",
+        "displayName": "Lapis (dark mode)",
+        "canonical": "rgb(171 186 255)",
+        "tonalRamp": [
+          "oklch(15% 0.045 275)",
+          "oklch(26% 0.075 275)",
+          "oklch(38% 0.099 275)",
+          "oklch(49% 0.099 275)",
+          "oklch(61% 0.099 275)",
+          "oklch(72% 0.080 275)",
+          "oklch(84% 0.050 275)",
+          "oklch(95% 0.020 275)"
+        ]
+      },
+      "accent-ink-dark": {
+        "role": "neutral",
+        "displayName": "On Lapis (dark mode)",
+        "canonical": "rgb(16 21 43)",
+        "tonalRamp": [
+          "oklch(15% 0.020 272)",
+          "oklch(26% 0.033 272)",
+          "oklch(38% 0.044 272)",
+          "oklch(49% 0.044 272)",
+          "oklch(61% 0.044 272)",
+          "oklch(72% 0.036 272)",
+          "oklch(84% 0.022 272)",
+          "oklch(95% 0.009 272)"
+        ]
+      },
+      "shell-dark": {
+        "role": "primary",
+        "displayName": "Lapis Shell (dark mode)",
+        "canonical": "rgb(29 45 117)",
+        "tonalRamp": [
+          "oklch(15% 0.056 269)",
+          "oklch(26% 0.094 269)",
+          "oklch(38% 0.125 269)",
+          "oklch(49% 0.125 269)",
+          "oklch(61% 0.125 269)",
+          "oklch(72% 0.100 269)",
+          "oklch(84% 0.062 269)",
+          "oklch(95% 0.025 269)"
+        ]
+      },
+      "shell-hover-dark": {
+        "role": "primary",
+        "displayName": "Lapis Shell, hover (dark mode)",
+        "canonical": "rgb(43 62 145)",
+        "tonalRamp": [
+          "oklch(15% 0.062 269)",
+          "oklch(26% 0.104 269)",
+          "oklch(38% 0.139 269)",
+          "oklch(49% 0.139 269)",
+          "oklch(61% 0.139 269)",
+          "oklch(72% 0.111 269)",
+          "oklch(84% 0.069 269)",
+          "oklch(95% 0.028 269)"
+        ]
+      },
+      "shell-ink-dark": {
+        "role": "neutral",
+        "displayName": "Shell Ink (dark mode)",
+        "canonical": "rgb(222 229 251)",
+        "tonalRamp": [
+          "oklch(15% 0.014 272)",
+          "oklch(26% 0.023 272)",
+          "oklch(38% 0.031 272)",
+          "oklch(49% 0.031 272)",
+          "oklch(61% 0.031 272)",
+          "oklch(72% 0.025 272)",
+          "oklch(84% 0.015 272)",
+          "oklch(95% 0.006 272)"
+        ]
+      },
+      "waiting-dark": {
+        "role": "tertiary",
+        "displayName": "Waiting Yellow (dark mode)",
+        "canonical": "rgb(255 210 63)",
+        "tonalRamp": [
+          "oklch(15% 0.073 91)",
+          "oklch(26% 0.121 91)",
+          "oklch(38% 0.162 91)",
+          "oklch(49% 0.162 91)",
+          "oklch(61% 0.162 91)",
+          "oklch(72% 0.129 91)",
+          "oklch(84% 0.081 91)",
+          "oklch(95% 0.032 91)"
+        ]
+      },
+      "reality-dark": {
+        "role": "secondary",
+        "displayName": "Reality Green (dark mode)",
+        "canonical": "rgb(111 211 177)",
+        "tonalRamp": [
+          "oklch(15% 0.048 169)",
+          "oklch(26% 0.080 169)",
+          "oklch(38% 0.107 169)",
+          "oklch(49% 0.107 169)",
+          "oklch(61% 0.107 169)",
+          "oklch(72% 0.086 169)",
+          "oklch(84% 0.054 169)",
+          "oklch(95% 0.021 169)"
+        ]
+      },
+      "perception-dark": {
+        "role": "secondary",
+        "displayName": "Perception Ochre (dark mode)",
+        "canonical": "rgb(242 182 109)",
+        "tonalRamp": [
+          "oklch(15% 0.051 70)",
+          "oklch(26% 0.086 70)",
+          "oklch(38% 0.114 70)",
+          "oklch(49% 0.114 70)",
+          "oklch(61% 0.114 70)",
+          "oklch(72% 0.091 70)",
+          "oklch(84% 0.057 70)",
+          "oklch(95% 0.023 70)"
+        ]
+      },
+      "interpretation-dark": {
+        "role": "secondary",
+        "displayName": "Interpretation Plum (dark mode)",
+        "canonical": "rgb(226 163 215)",
+        "tonalRamp": [
+          "oklch(15% 0.045 333)",
+          "oklch(26% 0.075 333)",
+          "oklch(38% 0.100 333)",
+          "oklch(49% 0.100 333)",
+          "oklch(61% 0.100 333)",
+          "oklch(72% 0.080 333)",
+          "oklch(84% 0.050 333)",
+          "oklch(95% 0.020 333)"
+        ]
+      },
+      "open-dark": {
+        "role": "tertiary",
+        "displayName": "Open Coral (dark mode)",
+        "canonical": "rgb(77 32 36)",
+        "tonalRamp": [
+          "oklch(15% 0.031 16)",
+          "oklch(26% 0.051 16)",
+          "oklch(38% 0.068 16)",
+          "oklch(49% 0.068 16)",
+          "oklch(61% 0.068 16)",
+          "oklch(72% 0.054 16)",
+          "oklch(84% 0.034 16)",
+          "oklch(95% 0.014 16)"
+        ]
+      },
+      "open-ink-dark": {
+        "role": "tertiary",
+        "displayName": "Open Ink (dark mode)",
+        "canonical": "rgb(255 184 172)",
+        "tonalRamp": [
+          "oklch(15% 0.038 30)",
+          "oklch(26% 0.064 30)",
+          "oklch(38% 0.085 30)",
+          "oklch(49% 0.085 30)",
+          "oklch(61% 0.085 30)",
+          "oklch(72% 0.068 30)",
+          "oklch(84% 0.042 30)",
+          "oklch(95% 0.017 30)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The product name on the landing page; 3rem below 640px."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "One page title per screen."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings and review candidates."
+      },
+      "item-title": {
+        "displayName": "Item title",
+        "purpose": "Names in lists and facet headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Interface text; buttons use it at 600."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Dates, sources, confidence and status."
+      },
+      "voice": {
+        "displayName": "Voice",
+        "purpose": "Claims, in the owner’s own words."
+      },
+      "voice-pair": {
+        "displayName": "Voice pair",
+        "purpose": "Two contradicting claims side by side."
+      },
+      "voice-large": {
+        "displayName": "Voice large",
+        "purpose": "The single claim on its own page."
+      }
+    },
+    "shadows": [
+      {
+        "name": "panel-edge",
+        "value": "-8px 0 24px rgb(20 26 51 / 0.16)",
+        "purpose": "The Custodian panel over a usable page, from 640px."
+      }
+    ],
+    "motion": [
+      {
+        "name": "set-from-right",
+        "value": "420ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Reality re-sets from the centre: translateX(28px) and a 35% left clip to rest."
+      },
+      {
+        "name": "set-from-left",
+        "value": "420ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Perception and interpretation re-set from the centre: translateX(-28px) and a 35% right clip to rest."
+      },
+      {
+        "name": "settling",
+        "value": "opacity 0.5, 150ms after a 200ms delay",
+        "purpose": "Evidence of the last concept while the next loads."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms, one iteration",
+        "purpose": "All animation and transitions under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ],
+    "mapPalette": {
+      "light": {
+        "quiet": "#9fb0ea",
+        "active": "#5570cf",
+        "selected": "#22378f"
+      },
+      "dark": {
+        "quiet": "#44559b",
+        "active": "#8198ec",
+        "selected": "#e8ecfb"
+      }
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main action on a page or in a row.",
+      "html": "<button class=\"ds-btn-primary\">Approve</button>",
+      "css": ".ds-btn-primary { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; white-space: nowrap; border-radius: 6px; padding: 0 16px; font-size: 1rem; font-weight: 600; cursor: pointer; font-family: var(--font-ui, Commissioner), sans-serif; border: 0; background: rgb(var(--accent, 34 55 143)); color: rgb(var(--accent-ink, 255 255 255)); } .ds-btn-primary:hover { filter: brightness(1.1); } .ds-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; } .ds-btn-primary:focus-visible { outline: 2px solid rgb(var(--accent, 34 55 143)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "A secondary action beside or instead of a primary one.",
+      "html": "<button class=\"ds-btn-ghost\">Reject</button>",
+      "css": ".ds-btn-ghost { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; white-space: nowrap; border-radius: 6px; padding: 0 16px; font-size: 1rem; font-weight: 600; cursor: pointer; font-family: var(--font-ui, Commissioner), sans-serif; border: 1px solid rgb(var(--control, 116 131 184)); background: rgb(var(--surface, 255 255 255)); color: rgb(var(--ink, 20 26 51)); } .ds-btn-ghost:hover { background: rgb(var(--surface-hover, 241 244 253)); } .ds-btn-ghost:disabled { opacity: 0.55; cursor: not-allowed; } .ds-btn-ghost:focus-visible { outline: 2px solid rgb(var(--accent, 34 55 143)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Select Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "A labelled select; text inputs share the same box without the chevron.",
+      "html": "<label class=\"ds-field-row\"><span class=\"ds-field-label\">Concept</span><select class=\"ds-field\"><option>Memory</option><option>Routine</option></select></label>",
+      "css": ".ds-field-row { display: flex; align-items: center; gap: 8px; font-family: var(--font-ui, Commissioner), sans-serif; } .ds-field-label { color: rgb(var(--muted, 76 86 120)); } .ds-field { min-height: 44px; width: 100%; appearance: none; border: 1px solid rgb(var(--control, 116 131 184)); border-radius: 6px; background: rgb(var(--surface, 255 255 255)) url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237483b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E\") no-repeat right 0.75rem center / 1.25rem; padding: 8px 40px 8px 12px; font: inherit; color: rgb(var(--ink, 20 26 51)); } .ds-field:disabled { opacity: 0.6; } .ds-field:focus-visible { outline: 2px solid rgb(var(--accent, 34 55 143)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Filter Tabs",
+      "kind": "chip",
+      "refersTo": "filter-tab",
+      "description": "A handful of choices, one selected.",
+      "html": "<div class=\"ds-tabs\" role=\"group\" aria-label=\"Evidence\"><button class=\"ds-tab\" aria-pressed=\"true\">Reality 3</button><button class=\"ds-tab\" aria-pressed=\"false\">Perception 2</button><button class=\"ds-tab\" aria-pressed=\"false\">Left open 1</button></div>",
+      "css": ".ds-tabs { display: flex; flex-wrap: wrap; gap: 4px; } .ds-tab { min-height: 44px; border: 0; border-radius: 6px; padding: 0 12px; background: transparent; color: rgb(var(--muted, 76 86 120)); font-size: 1rem; cursor: pointer; font-family: var(--font-ui, Commissioner), sans-serif; } .ds-tab:hover { background: rgb(var(--surface, 255 255 255)); color: rgb(var(--ink, 20 26 51)); } .ds-tab[aria-pressed=\"true\"] { background: rgb(var(--accent, 34 55 143)); color: rgb(var(--accent-ink, 255 255 255)); font-weight: 600; } .ds-tab:focus-visible { outline: 2px solid rgb(var(--accent, 34 55 143)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Side Menu",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Menu items on the lapis shell, with a yellow count for what is waiting.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Main\"><a class=\"ds-nav-item\" href=\"#\" aria-current=\"page\">Planetarium</a><a class=\"ds-nav-item\" href=\"#\">Concepts</a><a class=\"ds-nav-item\" href=\"#\">Review <span class=\"ds-nav-count\">4</span></a></nav>",
+      "css": ".ds-nav { width: 216px; background: rgb(var(--shell, 34 55 143)); padding: 20px 12px; font-family: var(--font-ui, Commissioner), sans-serif; } .ds-nav-item { display: flex; min-height: 44px; align-items: center; justify-content: space-between; border-radius: 6px; padding: 0 12px; margin-bottom: 2px; color: rgb(var(--shell-ink, 222 229 251)); text-decoration: none; } .ds-nav-item:hover { background: rgb(var(--shell-hover, 50 73 168)); color: #fff; } .ds-nav-item[aria-current=\"page\"] { background: #fff; color: #22378f; font-weight: 600; } .ds-nav-count { color: rgb(var(--waiting, 255 210 63)); font-weight: 700; } .ds-nav-item:focus-visible { outline: 2px solid rgb(var(--waiting, 255 210 63)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Evidence",
+      "kind": "custom",
+      "refersTo": "list-surface",
+      "description": "One facet of a concept: coloured heading with its count, then claims in the owner’s words.",
+      "html": "<section class=\"ds-evidence\"><h2 class=\"ds-evidence-title\">Reality · 1 claim</h2><a class=\"ds-claim\" href=\"#\">I kept a daily notebook for a year.</a><p class=\"ds-claim-meta\">Example notes, 3 Mar 2026</p></section>",
+      "css": ".ds-evidence { max-width: 300px; background: rgb(var(--surface, 255 255 255)); padding: 24px 20px; font-family: var(--font-ui, Commissioner), sans-serif; } .ds-evidence-title { margin: 0 0 16px; font-size: 1.125rem; font-weight: 600; color: rgb(var(--reality, 15 107 82)); } .ds-claim { display: block; font-family: var(--font-voice, \"STIX Two Text\"), serif; font-size: 1.125rem; line-height: 1.375; color: rgb(var(--ink, 20 26 51)); text-decoration: none; text-underline-offset: 4px; } .ds-claim:hover { text-decoration: underline 1px; } .ds-claim-meta { margin: 4px 0 0; font-size: 0.875rem; color: rgb(var(--muted, 76 86 120)); } .ds-claim:focus-visible { outline: 2px solid rgb(var(--accent, 34 55 143)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Open Contradiction",
+      "kind": "card",
+      "refersTo": "contradiction-open",
+      "description": "Two claims side by side on the coral field while undecided.",
+      "html": "<article class=\"ds-open\"><strong class=\"ds-open-title\">Left open</strong><div class=\"ds-open-pair\"><p>I remember conversations word for word.</p><p>I only keep the gist of what people say.</p></div><div class=\"ds-open-actions\"><button class=\"ds-decide\">A real conflict</button><button class=\"ds-decide\">My view changed</button><button class=\"ds-decide\">Different situations</button><button class=\"ds-decide\">Both are true</button></div></article>",
+      "css": ".ds-open { border-radius: 6px; background: rgb(var(--open, 255 220 214)); color: rgb(var(--ink, 20 26 51)); padding: 24px; font-family: var(--font-ui, Commissioner), sans-serif; } .ds-open-title { color: rgb(var(--open-ink, 160 29 16)); } .ds-open-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px 32px; margin: 12px 0 16px; } .ds-open-pair p { margin: 0; font-family: var(--font-voice, \"STIX Two Text\"), serif; font-size: 1.25rem; line-height: 1.375; } .ds-open-actions { display: flex; flex-wrap: wrap; gap: 8px; } .ds-decide { min-height: 44px; border: 1px solid rgb(var(--open-ink, 160 29 16)); border-radius: 6px; background: transparent; padding: 0 16px; font-size: 1rem; font-weight: 600; color: rgb(var(--open-ink, 160 29 16)); cursor: pointer; font-family: var(--font-ui, Commissioner), sans-serif; } .ds-decide:hover { background: rgb(var(--open-ink, 160 29 16)); color: rgb(var(--open, 255 220 214)); } .ds-decide:focus-visible { outline: 2px solid rgb(var(--accent, 34 55 143)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Error Notice",
+      "kind": "custom",
+      "refersTo": "notice-error",
+      "description": "An error the reader has to know about: the problem, then the recovery.",
+      "html": "<p class=\"ds-notice\" role=\"alert\">Your decision was not saved. Try again.</p>",
+      "css": ".ds-notice { margin: 0; max-width: 75ch; border: 1px solid rgb(var(--open-ink, 160 29 16)); border-radius: 6px; background: rgb(var(--surface, 255 255 255)); padding: 12px 16px; color: rgb(var(--open-ink, 160 29 16)); font-family: var(--font-ui, Commissioner), sans-serif; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Glossed Page",
+    "overview": "LociGraph is set like a manuscript page with commentary around its text. A concept sits in the centre and its evidence is set around it: what is recorded as fact on the left, what is perception or interpretation on the right, and what is still undecided in a band below. The page is for reading. The map is one part of it, not a dark stage with a detail drawer.\n\nThe world is lapis: a deep blue menu, a pale lapis ground and plain reading surfaces. Colour is spent on meaning. Three hues say how a claim is held, and one flat coral field says that something is waiting for the owner. Two typefaces split the voices: the interface speaks in a sans, and the owner's own words are set in a serif.\n\nChoosing a concept re-sets the commentary. Each side slides 28px outward from the centre as it is revealed, over 420ms with a fast start and a long settle. That is the one signature movement; other motion only shows state, and reduced-motion settings collapse all of it.",
+    "keyCharacteristics": [
+      "Evidence set around a concept, with reality, perception and interpretation apart",
+      "Lapis menu, pale lapis ground, flat reading surfaces",
+      "Whole fields of coral for what is undecided",
+      "A serif for the owner's words, a sans for everything else",
+      "Flat, with one small corner radius and 44px targets",
+      "Light and dark modes with the same roles"
+    ],
+    "rules": [
+      {
+        "name": "The Open Field Rule",
+        "body": "The coral field means undecided or waiting, and nothing else. When an item is decided, its field returns to the plain surface in place.",
+        "section": "colors"
+      },
+      {
+        "name": "The Bordered Error Rule",
+        "body": "Errors and failed jobs use the reading surface with a full open-ink border and open-ink text or heading. They never use the coral field.",
+        "section": "colors"
+      },
+      {
+        "name": "The Held Apart Rule",
+        "body": "Reality, perception and interpretation are always shown apart, and a concept's evidence is counted apart. Each has its own colour and its name in words, so colour is never the only signal.",
+        "section": "colors"
+      },
+      {
+        "name": "The Owner's Voice Rule",
+        "body": "STIX Two Text is for the owner's own words only: claims and the passages they came from. Titles, labels, concept names, descriptions, system messages and Custodian replies use Commissioner.",
+        "section": "typography"
+      },
+      {
+        "name": "The Still Map Rule",
+        "body": "Loading evidence, or a change in how much is open, never moves or resizes the map on a wide screen.",
+        "section": "layout"
+      },
+      {
+        "name": "The Two Ways In Rule",
+        "body": "Every concept is reachable without the 3D map: the concept picker above it lists them all and works by keyboard, and choosing in either marks both. If the browser cannot draw the map, the page says so and the picker still works.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat Page Rule",
+        "body": "A shadow is allowed only where a panel covers a page that can still be used.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the coral field for undecided or waiting items, and return it to the plain surface once decided.",
+      "Do show errors and failed jobs on the reading surface with a full open-ink border and text.",
+      "Do name the problem and the recovery in every error message.",
+      "Do set reality, perception and interpretation apart, each with its name and, in a concept's evidence, its count.",
+      "Do keep every concept reachable by keyboard without the 3D map.",
+      "Do let vertical swipes over the map scroll the page on touch screens.",
+      "Do keep the last concept's evidence on screen until the next has loaded.",
+      "Do define both a light and a dark value for any new colour role, and give both modes the same meaning.",
+      "Do keep controls at least 44px high."
+    ],
+    "donts": [
+      "Don't set interface text, system messages or Custodian replies in STIX Two Text.",
+      "Don't use the coral field for errors, failures or decoration.",
+      "Don't rely on colour alone to say how a claim is held.",
+      "Don't let the map resize between concepts on a wide screen.",
+      "Don't draw links between concepts on the map; nearness means similar meaning and nothing more.",
+      "Don't add shadows to lists, rows or fields.",
+      "Don't show an unknown count as zero."
+    ]
+  }
+}
