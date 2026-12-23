@@ -23,7 +23,9 @@ export function LoginForm() {
       setError(
         err instanceof ApiError && err.status === 401
           ? "That password is not right. Try again."
-          : "The archive did not answer. Check your connection and try again.",
+          : err instanceof ApiError && err.status === 429
+            ? err.message
+            : "The archive did not answer. Check your connection and try again.",
       )
       setPending(false)
     }

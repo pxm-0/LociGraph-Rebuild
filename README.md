@@ -57,9 +57,12 @@ cp .env.example .env
 docker compose up -d
 ```
 
-### 3. Provision the admin user
+### 3. Run migrations and provision the admin user
+
+Run the migration again after every upgrade: until it has run, sign-in fails.
 
 ```bash
+docker compose exec backend alembic upgrade head
 docker compose exec backend python -m backend.app.scripts.init_user
 ```
 
@@ -139,6 +142,11 @@ Copy `.env.example` to `.env` and fill in real values for production.
 | `CUSTODIAN_MAX_MESSAGES_PER_SESSION` | no | Messages allowed per chat session before it auto-ends (default: `100`) |
 | `COOKIE_SECURE` | no | Set `true` in production (HTTPS only cookies) |
 
+Sign-in allows 10 attempts per 15 minutes, counted in Redis for the whole app rather than per
+address; a successful sign-in clears the count. If you lock yourself out, wait, or run
+`docker compose exec redis redis-cli del locigraph:login-attempts`. Signing out ends every
+session on every device.
+
 The extraction, contradiction, revision and Custodian models are defaults. Each user can pick
 another model for any of them on the Settings page; the choices offered are listed in
 `kernel/ai/model_choice.py`.
@@ -203,7 +211,8 @@ claim:
 - manual `POST /api/sources/{source_id}/embed-claims`
 
 `GET /api/search?q=...&limit=20` embeds the query and ranks claims by cosine
-similarity, scoped by RLS like every other query. Concept embeddings, hybrid
+similarity, scoped by RLS like every other query. `q` takes 1 to 1000 characters and
+`limit` 1 to 100. Concept embeddings, hybrid
 keyword+semantic search, and re-ranking are out of scope for this plan — see
 the Planetarium (Phase 4), which consumes these embeddings for its spatial
 projection layer.

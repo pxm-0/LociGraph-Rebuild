@@ -52,3 +52,18 @@ class UserRepository:
             {"email": email},
         )).mappings().first()
         return row["password_hash"] if row else None
+
+    async def get_token_version(self, user_id: str | UUID) -> int | None:
+        row = (await self.conn.execute(
+            text("SELECT token_version FROM users WHERE id = :id"),
+            {"id": str(user_id)},
+        )).mappings().first()
+        return row["token_version"] if row else None
+
+    async def revoke_tokens(self, user_id: str | UUID, version: int) -> None:
+        """End every token issued at `version`. Does nothing if they have already ended."""
+        await self.conn.execute(
+            text("UPDATE users SET token_version = token_version + 1 "
+                 "WHERE id = :id AND token_version = :version"),
+            {"id": str(user_id), "version": version},
+        )
