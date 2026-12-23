@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from uuid import uuid4
 
 import pytest
 
@@ -295,3 +296,36 @@ async def test_concept_endpoints_require_auth(client):  # type: ignore[no-untype
             "/concept-candidates/00000000-0000-0000-0000-000000000000/reject"
         )
     ).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_claim_context_returns_observation_and_concepts(client, seeded_user):  # type: ignore[no-untyped-def]
+    async with session(seeded_user) as conn:
+        source = await SourceRepository(conn).create(seeded_user, "json", "claim-context-1")
+        claim, candidate = await _make_candidate(conn, seeded_user, source.id)
+
+    await _login(client)
+    before = await client.get(f"/claims/{claim.id}/context")
+    await client.post(f"/concept-candidates/{candidate.id}/approve")
+    after = await client.get(f"/claims/{claim.id}/context")
+
+    assert before.status_code == 200
+    assert before.json()["observation"]["content"] == "The user cares about careful plans."
+    assert before.json()["observation"]["source_id"] == str(source.id)
+    assert before.json()["concepts"] == []
+    assert [c["concept_name"] for c in after.json()["concepts"]] == ["Careful Plans"]
+
+
+@pytest.mark.asyncio
+async def test_claim_context_hides_missing_and_foreign_claims(client, seeded_user, make_user):  # type: ignore[no-untyped-def]
+    other_user = await make_user()
+    async with session(other_user) as conn:
+        source = await SourceRepository(conn).create(other_user, "json", "claim-context-2")
+        foreign_claim, _candidate = await _make_candidate(conn, other_user, source.id)
+
+    path = f"/claims/{foreign_claim.id}/context"
+    assert (await client.get(path)).status_code == 401
+    await _login(client)
+    assert (await client.get(path)).status_code == 404
+    assert (await client.get(f"/claims/{uuid4()}/context")).status_code == 404
+    assert (await client.get("/claims/not-an-id/context")).status_code == 422

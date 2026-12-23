@@ -1,70 +1,91 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import { EnterCta } from "./EnterCta"
-import { StoryBeat } from "./StoryBeat"
+import { DEMO_NODES } from "@/lib/demoGraph"
+import { EnterLink } from "./EnterLink"
 
-// R3F bundle is lazy + client-only so the hero copy paints before it arrives.
-const HeroStarfield = dynamic(() => import("./HeroStarfield"), { ssr: false })
+const ConceptMap = dynamic(() => import("@/components/planetarium/ConceptMap"), { ssr: false })
 
-const BEATS = [
-  {
-    heading: "Capture",
-    title: "Bring in what you've already said",
-    body: "Import ChatGPT exports, conversations, and documents. LociGraph turns them into observations without you re-typing a thing.",
-  },
-  {
-    heading: "Distill",
-    title: "Claims and concepts, extracted",
-    body: "Every observation is mined for the claims it makes and the concepts it touches — automatically, in the background.",
-  },
-  {
-    heading: "Reconcile",
-    title: "Contradictions surface themselves",
-    body: "When two claims disagree across the archive, LociGraph flags them so your knowledge stays honest with itself.",
-  },
-  {
-    heading: "Explore",
-    title: "A living map of your mind",
-    body: "Wander the concept planetarium in 3D, or ask the Custodian to reason over the whole archive with you.",
-  },
-]
+const VOICE = "font-voice text-lg leading-snug"
 
 export function Landing() {
   return (
-    <div className="min-h-screen bg-void text-dust">
-      {/* Hero */}
-      <section className="relative h-screen w-full overflow-hidden">
-        <div className="absolute inset-0">
-          <HeroStarfield />
-        </div>
-        {/* Overlay copy — pointer-events-none so drag never fights the canvas,
-            re-enabled on the CTA. */}
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-6 bg-gradient-to-b from-void/40 via-transparent to-void px-6 text-center">
-          <h1 className="font-heading text-6xl font-semibold tracking-tight text-dust">LociGraph</h1>
-          <p className="max-w-xl text-lg text-ash">
-            A personal knowledge engine that turns your conversations into a living, self-reconciling map of what you think.
+    <main>
+      <section className="grid min-h-dvh lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="on-shell flex flex-col justify-center bg-shell px-6 py-16 text-shell-ink sm:px-12">
+          <h1 className="text-5xl font-bold text-white sm:text-6xl">LociGraph</h1>
+          <p className="mt-6 max-w-[32ch] text-balance text-2xl leading-snug text-white">
+            See what you think, and the evidence around it.
           </p>
-          <p className="font-mono text-xs uppercase tracking-widest text-ember">Capture · Distill · Reconcile · Explore</p>
-          <EnterCta className="pointer-events-auto mt-2" />
-          <span className="pointer-events-none mt-8 font-mono text-[11px] uppercase tracking-widest text-ash">
-            Scroll to see how ↓
-          </span>
+          <p className="mt-4 max-w-[46ch] text-lg">
+            Bring in your conversations and notes. LociGraph finds the claims you made, groups them
+            into concepts, and keeps every one tied to its source.
+          </p>
+          <p className="mt-8">
+            <EnterLink />
+          </p>
+        </div>
+        <figure
+          aria-label="An example: one concept with its claims set around it"
+          className="grid bg-surface xl:grid-cols-[200px_minmax(0,1fr)_200px] xl:grid-rows-[minmax(0,1fr)_auto]"
+        >
+          <div className="flex h-[56dvh] flex-col bg-canvas xl:col-start-2 xl:row-start-1 xl:h-auto">
+            <figcaption className="px-6 pt-5 text-muted">An example archive</figcaption>
+            <div
+              className="min-h-0 flex-1"
+              role="img"
+              aria-label="A map of eight concepts, with Memory chosen"
+            >
+              <ConceptMap nodes={DEMO_NODES} mode="light" selectedId="demo-concept-0" margin={1.1} />
+            </div>
+          </div>
+          <div className="px-6 py-6 xl:col-start-1 xl:row-start-1 xl:px-5">
+            <p className="mb-3 text-lg font-semibold text-reality">Reality</p>
+            <p className={VOICE}>I kept a daily notebook for a year.</p>
+            <p className={`mt-5 ${VOICE}`}>I forgot two birthdays in March.</p>
+          </div>
+          <div className="px-6 py-6 xl:col-start-3 xl:row-start-1 xl:px-5">
+            <p className="mb-3 text-lg font-semibold text-perception">Perception</p>
+            <p className={VOICE}>Writing things down makes them stay.</p>
+          </div>
+          <div className="bg-open px-6 py-6 xl:col-span-3 xl:row-start-2">
+            <p className="mb-3 text-lg font-semibold text-open-ink">Left open</p>
+            <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+              <p className={VOICE}>I remember conversations word for word.</p>
+              <p className={VOICE}>I only keep the gist of what people say.</p>
+            </div>
+          </div>
+        </figure>
+      </section>
+
+      <section className="grid gap-x-12 gap-y-10 bg-surface px-6 py-16 sm:px-12 md:grid-cols-3">
+        <div>
+          <h2 className="text-2xl font-semibold text-reality">Reality</h2>
+          <p className="mt-2 max-w-[46ch] text-lg">What you recorded as fact.</p>
+        </div>
+        <div>
+          <h2 className="text-2xl font-semibold text-perception">Perception</h2>
+          <p className="mt-2 max-w-[46ch] text-lg">
+            How it seemed to you. Kept apart from fact, and never mixed in.
+          </p>
+        </div>
+        <div>
+          <h2 className="text-2xl font-semibold text-open-ink">Left open</h2>
+          <p className="mt-2 max-w-[46ch] text-lg">
+            When two of your claims disagree, they are set side by side. You decide whether it is a
+            real conflict, a change of mind, or both.
+          </p>
         </div>
       </section>
 
-      {/* Story scroll */}
-      <div className="border-t border-whisper">
-        {BEATS.map((beat) => (
-          <StoryBeat key={beat.heading} {...beat} />
-        ))}
-      </div>
-
-      {/* Closing CTA */}
-      <footer className="flex flex-col items-center gap-4 border-t border-whisper px-6 py-24 text-center">
-        <h2 className="font-heading text-2xl font-medium text-dust">Ready when you are.</h2>
-        <EnterCta />
-      </footer>
-    </div>
+      <section className="on-shell bg-shell px-6 py-16 text-shell-ink sm:px-12">
+        <h2 className="max-w-[24ch] text-3xl font-semibold text-white">Ask the Custodian</h2>
+        <p className="mb-8 mt-3 max-w-[60ch] text-lg">
+          It answers from your own archive. It can propose notes, claims and links, and nothing is
+          saved until you accept.
+        </p>
+        <EnterLink />
+      </section>
+    </main>
   )
 }

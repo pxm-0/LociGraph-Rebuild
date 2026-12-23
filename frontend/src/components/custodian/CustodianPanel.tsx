@@ -1,5 +1,6 @@
 "use client"
 
+import type { FormEvent } from "react"
 import { useEffect, useRef, useState } from "react"
 import {
   createCustodianSession,
@@ -9,8 +10,11 @@ import {
   listLoggedItems,
   streamCustodianMessage,
 } from "@/lib/api"
-import { ProposalCard } from "@/components/custodian/ProposalCard"
+import { errorText, formatDateTime } from "@/lib/format"
 import type { CustodianLoggedItem, CustodianMessage, CustodianSession } from "@/lib/types"
+import { Icon } from "@/components/layout/Icon"
+import { Button } from "@/components/ui/Button"
+import { ProposalCard } from "./ProposalCard"
 
 interface DisplayMessage {
   role: CustodianMessage["role"]
@@ -24,16 +28,14 @@ function summarizeToolCall(toolName: string | null, query: string): string {
 }
 
 function toDisplay(m: CustodianMessage): DisplayMessage {
-  if (m.role === "tool") {
-    let query = ""
-    try {
-      query = JSON.parse(m.toolInput ?? "{}").query ?? ""
-    } catch {
-      query = ""
-    }
-    return { role: "tool", content: summarizeToolCall(m.toolName, query) }
+  if (m.role !== "tool") return { role: m.role, content: m.content }
+  let query = ""
+  try {
+    query = JSON.parse(m.toolInput ?? "{}").query ?? ""
+  } catch {
+    // An unreadable tool call still shows, without its query.
   }
-  return { role: m.role, content: m.content }
+  return { role: "tool", content: summarizeToolCall(m.toolName, query) }
 }
 
 export function CustodianPanel({ onClose }: { onClose: () => void }) {
@@ -44,165 +46,189 @@ export function CustodianPanel({ onClose }: { onClose: () => void }) {
   const [input, setInput] = useState("")
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
-
-  async function refreshProposals(sessionId: string) {
-    setProposals(await listLoggedItems(sessionId))
-  }
+  // The conversation on screen now. Replies for any other one are dropped.
+  const currentId = useRef<string | null>(null)
 
   useEffect(() => {
-    listCustodianSessions().then(setSessions).catch(() => setSessions([]))
+    // Full screen on a phone, so it is modal there. On a desk the page beside it stays usable.
+    if (window.matchMedia("(max-width: 639px)").matches) dialogRef.current?.showModal()
+    else dialogRef.current?.show()
+    inputRef.current?.focus()
+    listCustodianSessions()
+      .then(setSessions)
+      .catch((err: unknown) => setError(errorText(err, "Earlier conversations did not load.")))
   }, [])
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" })
-  }, [messages])
+    bottomRef.current?.scrollIntoView({ block: "end" })
+  }, [messages, proposals])
 
-  // Unlike messages (fetched explicitly in switchTo/send to avoid racing
-  // optimistic updates), proposals have no optimistic local state to clobber,
-  // so a plain activeId-keyed effect covers every place activeId changes
-  // (switchTo, startNewConversation, send's lazy session creation, endActive).
-  useEffect(() => {
-    if (!activeId) {
-      setProposals([])
-      return
-    }
-    refreshProposals(activeId)
-  }, [activeId])
-
-  // ponytail: history is fetched explicitly (switchTo) rather than via an
-  // activeId-keyed effect — an effect would also fire when send()/
-  // startNewConversation() set activeId for a brand-new session, racing
-  // with and clobbering the optimistic messages just appended below.
-  function switchTo(sessionId: string) {
+  function show(sessionId: string | null) {
+    currentId.current = sessionId
     setActiveId(sessionId)
-    getCustodianMessages(sessionId).then((msgs) => setMessages(msgs.map(toDisplay)))
+    setMessages([])
+    setProposals([])
+    setError(null)
   }
 
-  async function startNewConversation() {
+  async function refreshProposals(sessionId: string) {
     try {
-      const created = await createCustodianSession()
-      setSessions((prev) => [created, ...prev])
-      setActiveId(created.id)
-      setMessages([])
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "failed to start a new conversation")
+      const items = await listLoggedItems(sessionId)
+      if (currentId.current === sessionId) setProposals(items)
+    } catch (err: unknown) {
+      setError(errorText(err, "The proposals did not load."))
     }
   }
 
-  async function send() {
+  async function switchTo(sessionId: string) {
+    show(sessionId || null)
+    if (!sessionId) return
+    void refreshProposals(sessionId)
+    try {
+      const history = await getCustodianMessages(sessionId)
+      if (currentId.current === sessionId) setMessages(history.map(toDisplay))
+    } catch (err: unknown) {
+      setError(errorText(err, "The conversation did not load."))
+    }
+  }
+
+  async function send(event: FormEvent) {
+    event.preventDefault()
     const content = input.trim()
     if (!content || sending) return
     setError(null)
+    setSending(true)
+
     let sessionId = activeId
-    if (!sessionId) {
+    if (sessionId === null) {
       try {
         const created = await createCustodianSession()
         setSessions((prev) => [created, ...prev])
-        setActiveId(created.id)
-        setMessages([])
+        show(created.id)
         sessionId = created.id
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "failed to start a new conversation")
+      } catch (err: unknown) {
+        setError(errorText(err, "The conversation did not start. Try again."))
+        setSending(false)
         return
       }
     }
+
+    const id = sessionId
+    const update = (change: (prev: DisplayMessage[]) => DisplayMessage[]) => {
+      if (currentId.current === id) setMessages(change)
+    }
     setInput("")
-    setMessages((prev) => [...prev, { role: "user", content }])
-    setSending(true)
-    let assistantSoFar = ""
-    setMessages((prev) => [...prev, { role: "assistant", content: "" }])
-    await streamCustodianMessage(sessionId, content, {
+    update((prev) => [...prev, { role: "user", content }, { role: "assistant", content: "" }])
+    let reply = ""
+    await streamCustodianMessage(id, content, {
       onToken(delta) {
-        assistantSoFar += delta
-        setMessages((prev) => {
-          const next = [...prev]
-          next[next.length - 1] = { role: "assistant", content: assistantSoFar }
-          return next
-        })
+        reply += delta
+        const text = reply
+        update((prev) => [...prev.slice(0, -1), { role: "assistant", content: text }])
       },
       onToolCall(toolName, query) {
-        setMessages((prev) => {
-          const next = [...prev]
-          next.splice(next.length - 1, 0, {
-            role: "tool",
-            content: summarizeToolCall(toolName, query),
-          })
-          return next
-        })
+        update((prev) => [
+          ...prev.slice(0, -1),
+          { role: "tool", content: summarizeToolCall(toolName, query) },
+          ...prev.slice(-1),
+        ])
       },
       onDone() {
-        setSending(false)
-        // ponytail: refresh via the local `sessionId` (not the `activeId` state
-        // closed over at render time) — for a brand-new session, setActiveId()
-        // above only schedules an update; `activeId` here would still read null.
-        refreshProposals(sessionId)
+        void refreshProposals(id)
       },
       onError(message) {
-        setSending(false)
-        setError(message)
+        setError(`The Custodian stopped: ${message}`)
       },
     })
+    // Also covers a stream that closes without saying it is done.
+    setSending(false)
   }
 
-  async function endActive() {
-    if (!activeId) return
-    await endCustodianSession(activeId)
-    setActiveId(null)
-    setMessages([])
+  async function endConversation() {
+    if (activeId === null) return
+    try {
+      await endCustodianSession(activeId)
+      show(null)
+    } catch (err: unknown) {
+      setError(errorText(err, "The conversation did not end. Try again."))
+    }
   }
 
   return (
-    <div className="fixed bottom-24 right-6 z-50 w-96 h-[32rem] bg-surface border border-hairline rounded-hearth shadow-lg flex flex-col overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-hairline">
-        <span className="font-heading text-sm text-ink">Custodian</span>
-        <div className="flex items-center gap-2">
+    <dialog
+      ref={dialogRef}
+      aria-label="Custodian"
+      onClose={onClose}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault()
+          onClose()
+        }
+      }}
+      className="fixed inset-0 z-40 m-0 h-dvh max-h-none w-full max-w-none bg-surface p-0 text-ink sm:left-auto sm:w-[420px] sm:shadow-[-8px_0_24px_rgb(20_26_51/0.16)]"
+    >
+      <div className="flex h-full flex-col">
+        <div className="flex h-16 shrink-0 items-center justify-between px-4">
+          <h2 className="text-xl font-semibold">Custodian</h2>
           <button
-            onClick={startNewConversation}
-            className="text-xs font-ui text-muted hover:text-ink"
+            type="button"
+            aria-label="Close the Custodian"
+            onClick={onClose}
+            className="flex h-11 w-11 items-center justify-center rounded-control hover:bg-surface-hover"
           >
-            New
-          </button>
-          <button onClick={onClose} aria-label="Close" className="text-xs font-ui text-muted hover:text-ink">
-            Close
+            <Icon name="close" />
           </button>
         </div>
-      </div>
-      {sessions.length > 0 && (
-        <div className="flex gap-1 px-4 py-2 border-b border-hairline overflow-x-auto">
-          {sessions.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => switchTo(s.id)}
-              className={[
-                "px-2 py-1 rounded-meridian text-xs font-ui whitespace-nowrap",
-                s.id === activeId ? "bg-surface-hover text-accent" : "text-muted",
-              ].join(" ")}
+
+        {sessions.length > 0 && (
+          <div className="flex gap-2 px-4 pb-3">
+            <select
+              aria-label="Conversation"
+              value={activeId ?? ""}
+              disabled={sending}
+              onChange={(event) => void switchTo(event.target.value)}
+              className="field min-w-0"
             >
-              {s.title ?? "New conversation"}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2">
-        {messages.map((m, i) => (
-          <div
-            key={i}
-            className={
-              m.role === "tool"
-                ? "text-xs text-muted italic"
-                : m.role === "user"
-                  ? "text-sm text-ink text-right"
-                  : "text-sm text-ink"
-            }
-          >
-            {m.content}
+              <option value="">New conversation</option>
+              {sessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title ?? formatDateTime(s.startedAt)}
+                </option>
+              ))}
+            </select>
+            {activeId !== null && (
+              <Button variant="ghost" disabled={sending} onClick={endConversation}>
+                End
+              </Button>
+            )}
           </div>
-        ))}
-        <div ref={bottomRef} />
-      </div>
-      {proposals.length > 0 && (
-        <div className="px-4 py-2 space-y-2 border-t border-hairline">
+        )}
+
+        <div className="flex-1 space-y-4 overflow-y-auto border-y border-hairline px-4 py-4" aria-live="polite">
+          {messages.length === 0 && (
+            <p className="text-muted">
+              Ask about anything in your archive. The Custodian can also propose notes, claims and
+              links, and nothing is saved until you accept it.
+            </p>
+          )}
+          {messages.map((m, i) =>
+            m.role === "tool" ? (
+              <p key={i} className="text-sm text-muted">
+                {m.content}
+              </p>
+            ) : m.role === "user" ? (
+              <p key={i} className="ml-8 whitespace-pre-wrap break-words rounded-control bg-canvas px-3 py-2">
+                {m.content}
+              </p>
+            ) : (
+              <p key={i} className="whitespace-pre-wrap break-words">
+                {m.content || (sending ? "Thinking…" : "No answer came back.")}
+              </p>
+            ),
+          )}
           {proposals.map((p) => (
             <ProposalCard
               key={p.id}
@@ -212,32 +238,31 @@ export function CustodianPanel({ onClose }: { onClose: () => void }) {
               }
             />
           ))}
+          <div ref={bottomRef} />
         </div>
-      )}
-      {error && <div className="px-4 py-1 text-xs text-status-failed">{error}</div>}
-      <div className="flex items-center gap-2 px-4 py-3 border-t border-hairline">
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !sending) send()
-          }}
-          placeholder="Ask the Custodian..."
-          className="flex-1 bg-canvas border border-hairline rounded-meridian px-3 py-1.5 text-sm text-ink outline-none focus:border-accent"
-        />
-        <button
-          onClick={send}
-          disabled={sending}
-          className="px-3 py-1.5 rounded-meridian bg-accent text-canvas text-xs font-ui disabled:opacity-50"
-        >
-          Send
-        </button>
+
+        {error !== null && (
+          <p
+            role="alert"
+            className="mx-4 rounded-control border border-open-ink bg-surface px-4 py-3 text-open-ink"
+          >
+            {error}
+          </p>
+        )}
+        <form onSubmit={send} className="flex shrink-0 gap-2 p-4">
+          <input
+            ref={inputRef}
+            aria-label="Message to the Custodian"
+            placeholder="Ask a question"
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            className="field min-w-0"
+          />
+          <Button type="submit" disabled={sending || input.trim() === ""}>
+            Send
+          </Button>
+        </form>
       </div>
-      {activeId && (
-        <button onClick={endActive} className="px-4 py-2 text-xs font-ui text-muted hover:text-ink border-t border-hairline">
-          End conversation
-        </button>
-      )}
-    </div>
+    </dialog>
   )
 }

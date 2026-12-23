@@ -1,28 +1,22 @@
 "use client"
-import { useEffect } from "react"
+
 import { useRouter } from "next/navigation"
+import { useEffect } from "react"
 import { me } from "@/lib/api"
 import { Landing } from "@/components/landing/Landing"
 
-// Root page: render the public landing by default (so first-time visitors see
-// no login flash), and only redirect confirmed-authed owners to /dashboard.
-// Running me() in the browser avoids relative-URL resolution issues behind the
-// Caddy reverse proxy that does not forward the host header.
-//
-// The landing commits to the dark cosmic (Meridian) look regardless of the
-// stored app theme, so we pin data-mode here rather than mounting ThemeProvider.
+// Show the public page straight away and move a signed-in owner on to their map.
+// me() runs in the browser because the reverse proxy does not forward the host header.
 export default function RootPage() {
   const router = useRouter()
 
   useEffect(() => {
-    me().then((user) => {
-      if (user) router.replace("/dashboard")
-    })
+    me()
+      .then((user) => {
+        if (user) router.replace("/planetarium")
+      })
+      .catch((err: unknown) => console.warn("Could not check for a session", err))
   }, [router])
 
-  return (
-    <div data-mode="meridian">
-      <Landing />
-    </div>
-  )
+  return <Landing />
 }

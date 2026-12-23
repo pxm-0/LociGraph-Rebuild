@@ -7,8 +7,20 @@ from fastapi import APIRouter, Depends
 from backend.app.auth.dependencies import get_current_user
 from kernel.db.observations import ObservationRepository
 from kernel.db.session import session
+from kernel.models import Observation
 
 router = APIRouter()
+
+
+def serialize_observation(o: Observation) -> dict[str, Any]:
+    return {
+        "id": str(o.id),
+        "content": o.content,
+        "speaker": o.speaker,
+        "observed_at": o.observed_at.isoformat() if o.observed_at else None,
+        "confidence": o.confidence,
+        "source_id": str(o.source_id) if o.source_id else None,
+    }
 
 
 @router.get("/observations")
@@ -28,17 +40,7 @@ async def list_observations(
             limit=limit,
             offset=offset,
         )
-    return [
-        {
-            "id": str(o.id),
-            "content": o.content,
-            "speaker": o.speaker,
-            "observed_at": o.observed_at.isoformat() if o.observed_at else None,
-            "confidence": o.confidence,
-            "source_id": str(o.source_id) if o.source_id else None,
-        }
-        for o in obs
-    ]
+    return [serialize_observation(o) for o in obs]
 
 
 @router.get("/observations/count")

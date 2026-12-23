@@ -6,6 +6,25 @@ if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {}
 }
 
+// jsdom has <dialog> but not its methods.
+if (!HTMLDialogElement.prototype.show) {
+  HTMLDialogElement.prototype.show = function () {
+    this.setAttribute("open", "")
+  }
+  HTMLDialogElement.prototype.showModal = HTMLDialogElement.prototype.show
+  HTMLDialogElement.prototype.close = function () {
+    if (!this.hasAttribute("open")) return
+    this.removeAttribute("open")
+    this.dispatchEvent(new Event("close"))
+  }
+}
+
+// jsdom has no layout, so no media query matches.
+if (!window.matchMedia) {
+  window.matchMedia = (query) =>
+    ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList
+}
+
 // Node 25 ships a built-in (but incomplete) `localStorage`/`sessionStorage`
 // global that prevents jsdom's full Storage implementation from being used.
 // vitest's populateGlobal skips keys that already exist on the global and are

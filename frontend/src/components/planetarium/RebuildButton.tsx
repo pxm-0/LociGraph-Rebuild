@@ -2,17 +2,19 @@
 
 import { useEffect, useRef, useState } from "react"
 import { rebuildPlanetarium } from "@/lib/api"
+import { errorText } from "@/lib/format"
 import { watchJob } from "@/lib/watchJob"
+import { Button } from "@/components/ui/Button"
 
 interface RebuildButtonProps {
   onRebuildComplete: () => void
+  onError: (message: string | null) => void
   /** An automatic refresh is already running. */
   isUpdating?: boolean
 }
 
-export function RebuildButton({ onRebuildComplete, isUpdating = false }: RebuildButtonProps) {
+export function RebuildButton({ onRebuildComplete, onError, isUpdating = false }: RebuildButtonProps) {
   const [isRunning, setIsRunning] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const abortRef = useRef(new AbortController())
 
   useEffect(() => {
@@ -23,40 +25,24 @@ export function RebuildButton({ onRebuildComplete, isUpdating = false }: Rebuild
   }, [])
 
   async function startRebuild() {
-    setError(null)
+    const { signal } = abortRef.current
+    onError(null)
     setIsRunning(true)
     try {
-      const result = await rebuildPlanetarium()
-      const job = await watchJob(result.jobId, abortRef.current.signal)
-      if (job?.status === "failed") {
-        setError(job.error ?? "Planetarium rebuild failed")
-      } else if (job !== null) {
-        onRebuildComplete()
-      }
+      const { jobId } = await rebuildPlanetarium()
+      const job = await watchJob(jobId, signal)
+      if (job?.status === "failed") onError(job.error ?? "The map rebuild failed.")
+      else if (job !== null) onRebuildComplete()
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to trigger rebuild")
+      if (!signal.aborted) onError(errorText(err, "The map rebuild did not start."))
     } finally {
       setIsRunning(false)
     }
   }
 
   return (
-    <div className="space-y-2">
-      <button
-        onClick={startRebuild}
-        disabled={isRunning || isUpdating}
-        className="rounded-hearth border border-hairline bg-surface px-4 py-2 text-sm text-ink hover:bg-surface-hover disabled:opacity-50"
-      >
-        {isUpdating ? "Updating…" : isRunning ? "Rebuilding…" : "Rebuild Planetarium"}
-      </button>
-      {error !== null && (
-        <div
-          role="alert"
-          className="rounded-hearth border border-hairline bg-surface px-4 py-2 text-sm text-muted"
-        >
-          {error}
-        </div>
-      )}
-    </div>
+    <Button variant="ghost" onClick={startRebuild} disabled={isRunning || isUpdating}>
+      {isUpdating ? "Updating map…" : isRunning ? "Rebuilding map…" : "Rebuild map"}
+    </Button>
   )
 }

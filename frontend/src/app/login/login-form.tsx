@@ -1,9 +1,10 @@
 "use client"
-import { useState } from "react"
+
 import { useRouter } from "next/navigation"
-import { login, ApiError } from "@/lib/api"
+import type { FormEvent } from "react"
+import { useState } from "react"
+import { ApiError, login } from "@/lib/api"
 import { Button } from "@/components/ui/Button"
-import { Input } from "@/components/ui/Input"
 
 export function LoginForm() {
   const router = useRouter()
@@ -11,45 +12,46 @@ export function LoginForm() {
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault()
     setError(null)
     setPending(true)
     try {
       await login(password)
-      router.replace("/dashboard")
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setError("Invalid password. Please try again.")
-      } else {
-        setError("An unexpected error occurred.")
-      }
-    } finally {
+      router.replace("/planetarium")
+    } catch (err: unknown) {
+      setError(
+        err instanceof ApiError && err.status === 401
+          ? "That password is not right. Try again."
+          : "The archive did not answer. Check your connection and try again.",
+      )
       setPending(false)
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <label htmlFor="password" className="text-sm font-ui text-ash">
+    <form onSubmit={handleSubmit} className="w-full max-w-sm">
+      <label htmlFor="password" className="mb-2 block text-lg font-semibold">
         Password
       </label>
-      <Input
+      <input
         id="password"
         type="password"
+        required
         value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        placeholder="Enter your password"
+        onChange={(event) => setPassword(event.target.value)}
         autoComplete="current-password"
-        disabled={pending}
+        aria-invalid={error !== null}
+        aria-describedby={error !== null ? "login-error" : undefined}
+        className="field"
       />
-      {error && (
-        <p role="alert" className="text-sm font-ui text-ember">
+      {error !== null && (
+        <p id="login-error" role="alert" className="mt-2 font-semibold text-open-ink">
           {error}
         </p>
       )}
-      <Button type="submit" disabled={pending}>
-        Enter Archive
+      <Button type="submit" disabled={pending} className="mt-5 w-full">
+        {pending ? "Opening…" : "Open the archive"}
       </Button>
     </form>
   )

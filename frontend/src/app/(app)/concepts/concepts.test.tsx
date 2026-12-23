@@ -1,121 +1,63 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { expect, vi, describe, it, beforeEach } from "vitest"
-import type { Concept } from "@/lib/types"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { makeConcept } from "@/test/fixtures"
 import ConceptsPage from "./page"
 
-vi.mock("@/lib/api", () => ({
-  listConcepts: vi.fn(),
-  getConceptsCount: vi.fn().mockResolvedValue(0),
-}))
+vi.mock("@/lib/api", () => ({ listConcepts: vi.fn(), getConceptsCount: vi.fn() }))
 
 import { getConceptsCount, listConcepts } from "@/lib/api"
-const mockListConcepts = vi.mocked(listConcepts)
-const mockGetConceptsCount = vi.mocked(getConceptsCount)
-
-const MOCK_CONCEPTS: Concept[] = [
-  {
-    id: "1",
-    conceptName: "Distributed Systems",
-    conceptType: "idea",
-    description: null,
-    status: "active",
-    createdAt: "2024-01-01T00:00:00Z",
-    claimCount: 5,
-  },
-  {
-    id: "2",
-    conceptName: "Ada Lovelace",
-    conceptType: "person",
-    description: null,
-    status: "active",
-    createdAt: "2024-01-02T00:00:00Z",
-    claimCount: 2,
-  },
-]
-
-function renderConcepts() {
-  return render(<ConceptsPage />)
-}
+const mockList = vi.mocked(listConcepts)
+const mockCount = vi.mocked(getConceptsCount)
 
 describe("ConceptsPage", () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    mockList.mockReset()
+    mockCount.mockReset().mockResolvedValue(1)
   })
 
-  it("renders all concepts with type badge and claim count after load", async () => {
-    mockListConcepts.mockResolvedValueOnce(MOCK_CONCEPTS)
-    mockGetConceptsCount.mockResolvedValueOnce(MOCK_CONCEPTS.length)
-    renderConcepts()
+  it("links each concept to its page, with its type and claim count", async () => {
+    mockList.mockResolvedValueOnce([makeConcept({ claimCount: 5 })])
+    render(<ConceptsPage />)
 
-    await waitFor(() => {
-      expect(screen.getByText("Distributed Systems")).toBeInTheDocument()
-      expect(screen.getByText("Ada Lovelace")).toBeInTheDocument()
-    })
-
-    expect(screen.getAllByText("idea").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("person").length).toBeGreaterThan(0)
-    expect(screen.getByText("5")).toBeInTheDocument()
-    expect(screen.getAllByText("2").length).toBeGreaterThan(0)
+    const link = await screen.findByRole("link", { name: /Careful Plans/ })
+    expect(link).toHaveAttribute("href", "/concepts/concept-1")
+    expect(link).toHaveTextContent("Idea")
+    expect(link).toHaveTextContent("5 claims")
   })
 
-  it("filters to only person rows when the Person pill is clicked", async () => {
-    mockListConcepts.mockResolvedValueOnce(MOCK_CONCEPTS)
-    mockGetConceptsCount.mockResolvedValueOnce(MOCK_CONCEPTS.length)
-    renderConcepts()
+  it("asks the server for the chosen type", async () => {
+    mockList.mockResolvedValue([makeConcept()])
+    render(<ConceptsPage />)
+    await screen.findByText("Careful Plans")
 
-    await waitFor(() => {
-      expect(screen.getByText("Distributed Systems")).toBeInTheDocument()
-    })
+    await userEvent.selectOptions(screen.getByLabelText("Type"), "person")
 
-    await userEvent.click(screen.getByRole("button", { name: "person" }))
-
-    expect(screen.queryByText("Distributed Systems")).not.toBeInTheDocument()
-    expect(screen.getByText("Ada Lovelace")).toBeInTheDocument()
+    await waitFor(() =>
+      expect(mockList).toHaveBeenLastCalledWith({ conceptType: "person", limit: 100, offset: 0 }),
+    )
+    expect(mockCount).toHaveBeenLastCalledWith({ conceptType: "person" })
   })
 
-  it("shows inline error when listConcepts throws", async () => {
-    mockListConcepts.mockRejectedValueOnce(new Error("network error"))
-    renderConcepts()
+  it("shows how much is loaded when more exists", async () => {
+    mockList.mockResolvedValueOnce([makeConcept()])
+    mockCount.mockResolvedValue(50)
+    render(<ConceptsPage />)
 
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toBeInTheDocument()
-    })
-  })
-
-  it("shows count badge after load", async () => {
-    mockListConcepts.mockResolvedValueOnce(MOCK_CONCEPTS)
-    mockGetConceptsCount.mockResolvedValueOnce(MOCK_CONCEPTS.length)
-    renderConcepts()
-
-    await waitFor(() => {
-      expect(screen.getAllByText("2").length).toBeGreaterThan(0)
-    })
-  })
-
-  it("shows a partial-progress badge and a Load more button when more exist than loaded", async () => {
-    mockListConcepts.mockResolvedValueOnce(MOCK_CONCEPTS)
-    mockGetConceptsCount.mockResolvedValueOnce(50)
-    renderConcepts()
-
-    await waitFor(() => {
-      expect(screen.getByText("2 of 50")).toBeInTheDocument()
-    })
+    expect(await screen.findByText("1 of 50")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Load more" })).toBeInTheDocument()
   })
 
-  it("shows page title Concepts", () => {
-    mockListConcepts.mockImplementation(() => new Promise(() => {}))
-    renderConcepts()
-    expect(screen.getByText("Concepts")).toBeInTheDocument()
+  it("shows an error when the list fails", async () => {
+    mockList.mockRejectedValueOnce(new Error("network error"))
+    render(<ConceptsPage />)
+    expect(await screen.findByRole("alert")).toHaveTextContent("network error")
   })
 
-  it("shows empty state when no concepts match the filter", async () => {
-    mockListConcepts.mockResolvedValueOnce([])
-    renderConcepts()
-
-    await waitFor(() => {
-      expect(screen.getByText("No concepts match this filter.")).toBeInTheDocument()
-    })
+  it("points an empty archive to Review", async () => {
+    mockList.mockResolvedValueOnce([])
+    mockCount.mockResolvedValue(0)
+    render(<ConceptsPage />)
+    expect(await screen.findByRole("link", { name: "Review" })).toHaveAttribute("href", "/review")
   })
 })

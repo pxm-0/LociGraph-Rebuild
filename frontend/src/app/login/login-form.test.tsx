@@ -9,18 +9,18 @@ vi.mock("@/lib/api", () => ({ login: (...a: unknown[]) => login(...a), ApiError:
 
 import { LoginForm } from "./login-form"
 
-test("submits password and redirects to dashboard on success", async () => {
+test("submits password and opens the map on success", async () => {
   render(<LoginForm />)
   await userEvent.type(screen.getByLabelText(/password/i), "secret")
-  await userEvent.click(screen.getByRole("button", { name: /enter archive/i }))
+  await userEvent.click(screen.getByRole("button", { name: /open the archive/i }))
   expect(login).toHaveBeenCalledWith("secret")
-  await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"))
+  await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/planetarium"))
 })
 
 test("shows an error message on 401", async () => {
   login.mockRejectedValueOnce(Object.assign(new Error("bad"), { status: 401 }))
   render(<LoginForm />)
   await userEvent.type(screen.getByLabelText(/password/i), "nope")
-  await userEvent.click(screen.getByRole("button", { name: /enter archive/i }))
+  await userEvent.click(screen.getByRole("button", { name: /open the archive/i }))
   expect(await screen.findByRole("alert")).toBeInTheDocument()
 })

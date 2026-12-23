@@ -1,30 +1,31 @@
 import type { ButtonHTMLAttributes } from "react"
+import { forwardRef } from "react"
 
 type Variant = "primary" | "ghost"
+
+const VARIANTS: Record<Variant, string> = {
+  primary: "bg-accent text-accent-ink hover:brightness-110",
+  ghost: "border border-control bg-surface text-ink hover:bg-surface-hover",
+}
+
+export function buttonClass(variant: Variant = "primary"): string {
+  return `inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-control px-4 text-base font-semibold ${VARIANTS[variant]}`
+}
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant
 }
 
-const VARIANT_CLASSES: Record<Variant, string> = {
-  primary:
-    "bg-ember text-void font-ui font-medium hover:opacity-90 active:opacity-75 disabled:opacity-40",
-  ghost:
-    "bg-transparent text-muted border border-hairline font-ui font-medium hover:text-ink hover:border-accent disabled:opacity-40",
-}
-
-export function Button({
-  variant = "primary",
-  className = "",
-  children,
-  ...props
-}: ButtonProps) {
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  { variant = "primary", type = "button", className = "", ...rest },
+  ref,
+) {
   return (
     <button
-      className={`inline-flex items-center justify-center rounded-hearth px-4 py-2 text-sm transition-opacity ${VARIANT_CLASSES[variant]} ${className}`}
-      {...props}
-    >
-      {children}
-    </button>
+      ref={ref}
+      type={type}
+      className={`${buttonClass(variant)} disabled:cursor-not-allowed disabled:opacity-55 ${className}`}
+      {...rest}
+    />
   )
-}
+})

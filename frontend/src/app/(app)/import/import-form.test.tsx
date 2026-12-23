@@ -70,7 +70,7 @@ describe("ImportForm", () => {
     const fileInput = screen.getByLabelText(/choose file/i)
     await user.upload(fileInput, [mdFile, jsonFile])
 
-    const rows = screen.getByLabelText(/staged files/i)
+    const rows = screen.getByLabelText(/files to import/i)
     expect(rows).toBeInTheDocument()
 
     expect(screen.getByText("notes.md")).toBeInTheDocument()
@@ -105,7 +105,7 @@ describe("ImportForm", () => {
     const { fireEvent } = await import("@testing-library/react")
     fireEvent.drop(dropZone, { dataTransfer })
 
-    const staged = screen.getByLabelText(/staged files/i)
+    const staged = screen.getByLabelText(/files to import/i)
     expect(staged.querySelectorAll("li")).toHaveLength(3)
     expect(screen.getByText("c.html")).toBeInTheDocument()
   })
@@ -126,22 +126,22 @@ describe("ImportForm", () => {
     expect(screen.getByText("b.pdf")).toBeInTheDocument()
   })
 
-  it("disables Upload All when the staged list is empty", () => {
+  it("disables Import when the staged list is empty", () => {
     renderForm()
-    expect(screen.getByRole("button", { name: /upload all/i })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Import" })).toBeDisabled()
   })
 
-  it("enables Upload All once a file is staged", async () => {
+  it("enables Import once a file is staged", async () => {
     const user = userEvent.setup()
     renderForm()
 
     const fileInput = screen.getByLabelText(/choose file/i)
     await user.upload(fileInput, makeFile("a.md"))
 
-    expect(screen.getByRole("button", { name: /upload all/i })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Import" })).toBeEnabled()
   })
 
-  describe("Upload All", () => {
+  describe("importing", () => {
     async function stageThreeFiles(user: ReturnType<typeof userEvent.setup>) {
       const fileA = makeFile("a.md")
       const fileB = makeFile("b.pdf")
@@ -157,7 +157,7 @@ describe("ImportForm", () => {
       renderForm()
 
       const { fileA, fileB, fileC } = await stageThreeFiles(user)
-      await user.click(screen.getByRole("button", { name: /upload all/i }))
+      await user.click(screen.getByRole("button", { name: "Import" }))
 
       await waitFor(() => expect(mockUploadSource).toHaveBeenCalledTimes(3))
       expect(mockUploadSource).toHaveBeenNthCalledWith(1, "markdown", fileA)
@@ -174,16 +174,16 @@ describe("ImportForm", () => {
       renderForm()
 
       await stageThreeFiles(user)
-      await user.click(screen.getByRole("button", { name: /upload all/i }))
+      await user.click(screen.getByRole("button", { name: "Import" }))
 
       await waitFor(() => expect(mockUploadSource).toHaveBeenCalledTimes(3))
-      const rows = screen.getByLabelText(/staged files/i)
+      const rows = screen.getByLabelText(/files to import/i)
       const statuses = Array.from(rows.querySelectorAll("li")).map((li) =>
         li.textContent
       )
-      expect(statuses[1]).toMatch(/duplicate/i)
-      expect(statuses[0]).toMatch(/done/i)
-      expect(statuses[2]).toMatch(/done/i)
+      expect(statuses[1]).toMatch(/already in your archive/i)
+      expect(statuses[0]).toMatch(/imported/i)
+      expect(statuses[2]).toMatch(/imported/i)
     })
 
     it("stops the loop on a 401, leaving remaining rows pending and showing one page-level error", async () => {
@@ -192,19 +192,21 @@ describe("ImportForm", () => {
       renderForm()
 
       await stageThreeFiles(user)
-      await user.click(screen.getByRole("button", { name: /upload all/i }))
+      await user.click(screen.getByRole("button", { name: "Import" }))
 
       await waitFor(() => expect(mockUploadSource).toHaveBeenCalledTimes(1))
       const alerts = screen.getAllByRole("alert")
       expect(alerts).toHaveLength(1)
-      expect(alerts[0]).toHaveTextContent(/session expired/i)
+      expect(alerts[0]).toHaveTextContent(/session ended/i)
 
-      const rows = screen.getByLabelText(/staged files/i)
+      const rows = screen.getByLabelText(/files to import/i)
       const statuses = Array.from(rows.querySelectorAll("li")).map((li) =>
         li.textContent
       )
-      expect(statuses[1]).toMatch(/pending/i)
-      expect(statuses[2]).toMatch(/pending/i)
+      // The file that met the 401 can be sent again too.
+      expect(statuses[0]).toMatch(/ready to import/i)
+      expect(statuses[1]).toMatch(/ready to import/i)
+      expect(statuses[2]).toMatch(/ready to import/i)
     })
 
     it("shows a summary with counts once all rows settle", async () => {
@@ -216,14 +218,14 @@ describe("ImportForm", () => {
       renderForm()
 
       await stageThreeFiles(user)
-      await user.click(screen.getByRole("button", { name: /upload all/i }))
+      await user.click(screen.getByRole("button", { name: "Import" }))
 
       await waitFor(() =>
-        expect(screen.getByText("2 uploaded, 1 duplicate")).toBeInTheDocument()
+        expect(screen.getByText("2 imported, 1 already in your archive")).toBeInTheDocument()
       )
     })
 
-    it("reflects settled/total progress in the progress bar width at each step", async () => {
+    it("counts files as they finish", async () => {
       const user = userEvent.setup()
       let resolveFirst: (v: { sourceId: string; status: string }) => void = () => {}
       mockUploadSource
@@ -233,22 +235,16 @@ describe("ImportForm", () => {
               resolveFirst = resolve
             })
         )
-        .mockResolvedValueOnce({ sourceId: "s2", status: "queued" })
-        .mockResolvedValueOnce({ sourceId: "s3", status: "queued" })
+        .mockResolvedValue({ sourceId: "s2", status: "queued" })
       renderForm()
 
       await stageThreeFiles(user)
-      await user.click(screen.getByRole("button", { name: /upload all/i }))
+      await user.click(screen.getByRole("button", { name: "Import" }))
+      expect(await screen.findByText("0 of 3 done")).toBeInTheDocument()
 
-      const bar = await screen.findByTestId("upload-progress-bar")
       resolveFirst({ sourceId: "s1", status: "queued" })
-
-      await waitFor(() =>
-        expect(bar).toHaveStyle({ width: `${(1 / 3) * 100}%` })
-      )
-
-      await waitFor(() => expect(mockUploadSource).toHaveBeenCalledTimes(3))
-      await waitFor(() => expect(bar).toHaveStyle({ width: "100%" }))
+      expect(await screen.findByText("3 imported")).toBeInTheDocument()
+      expect(screen.getByRole("link", { name: "See it in Sources" })).toHaveAttribute("href", "/sources")
     })
   })
 })
