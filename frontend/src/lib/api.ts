@@ -43,7 +43,7 @@ async function req(path: string, init?: RequestInit): Promise<Response> {
 async function readError(response: Response, fallback: string): Promise<ApiError> {
   try {
     const body = (await response.json()) as { detail?: unknown }
-    return new ApiError(response.status, String(body.detail ?? fallback))
+    return new ApiError(response.status, typeof body.detail === "string" ? body.detail : fallback)
   } catch {
     return new ApiError(response.status, fallback)
   }

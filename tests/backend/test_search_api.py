@@ -176,3 +176,34 @@ async def test_search_says_when_the_key_is_refused_without_quoting_it(
     assert r.status_code == 409
     assert "refused" in r.json()["detail"]
     assert "quoted-part" not in r.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"q": ""},
+        {"q": "a" * 1001},
+        {"q": "a", "limit": 0},
+        {"q": "a", "limit": 101},
+    ],
+)
+async def test_search_refuses_out_of_bounds_input_before_the_paid_call(
+    client, seeded_user, monkeypatch, params  # type: ignore[no-untyped-def]
+):
+    def _never(settings):  # type: ignore[no-untyped-def]
+        raise AssertionError("the embedder must not be reached")
+
+    monkeypatch.setattr("backend.app.api.search.get_embedder", _never)
+    await _login(client)
+    r = await client.get("/search", params=params)
+    assert r.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_search_accepts_input_at_the_bounds(client, seeded_user, monkeypatch):  # type: ignore[no-untyped-def]
+    fixed = _FixedEmbedder({}, default=[1.0] + [0.0] * 1535)
+    monkeypatch.setattr("backend.app.api.search.get_embedder", lambda settings: fixed)
+    await _login(client)
+    r = await client.get("/search", params={"q": "a" * 1000, "limit": 100})
+    assert r.status_code == 200

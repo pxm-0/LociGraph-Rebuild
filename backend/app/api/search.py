@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from openai import AuthenticationError
 
 from backend.app.api.concepts import serialize_claim
@@ -19,8 +19,8 @@ router = APIRouter()
 
 @router.get("/search")
 async def search_claims(
-    q: str,
-    limit: int = 20,
+    q: Annotated[str, Query(min_length=1, max_length=1000)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
     user_id: str = Depends(get_current_user),
 ) -> list[dict[str, Any]]:
     settings = EmbeddingSettings.from_env()

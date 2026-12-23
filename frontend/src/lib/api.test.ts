@@ -45,6 +45,11 @@ test("login throws ApiError with status 401 on bad password", async () => {
   await expect(login("nope")).rejects.toMatchObject({ status: 401 })
 })
 
+test("an error whose detail is a list falls back to a readable message", async () => {
+  vi.stubGlobal("fetch", mockFetch(422, { detail: [{ msg: "too long" }] }))
+  await expect(login("nope")).rejects.toMatchObject({ status: 422, message: "login failed" })
+})
+
 test("me returns null on 401 (not authenticated)", async () => {
   vi.stubGlobal("fetch", mockFetch(401, {}))
   expect(await me()).toBeNull()

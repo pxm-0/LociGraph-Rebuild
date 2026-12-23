@@ -85,6 +85,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
             <input
               name="q"
               type="search"
+              maxLength={1000}
               aria-label="Find a concept or claim"
               placeholder="Find a concept or claim"
               className="field pl-10"
