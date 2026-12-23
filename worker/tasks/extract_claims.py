@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from itertools import batched
 from typing import Any
 from uuid import UUID
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from kernel.ai.claim_extraction import ClaimExtractionSettings, get_claim_extractor
 from kernel.ai.contradiction_detection import ContradictionSettings
 from kernel.ai.embeddings import EmbeddingSettings
+from kernel.ai.model_choice import model_for
 from kernel.concepts_promotion import approve_candidate
 from kernel.db.claims import ClaimRepository
 from kernel.db.concept_candidates import ConceptCandidateRepository
@@ -102,6 +104,12 @@ async def _extract_claims(
     contradiction_settings = ContradictionSettings.from_env()
     async with session(user_id) as conn:
         await JobRepository(conn).mark_running(job_id)
+        settings = replace(
+            settings,
+            openai_extraction_model=await model_for(
+                conn, "extraction", settings.openai_extraction_model
+            ),
+        )
         if observation_ids is None:
             # Legacy path for messages enqueued before chunking existed (or a
             # heal of one): behaves exactly as extraction always did — work

@@ -11,6 +11,7 @@ from kernel.db.claims import ClaimRepository
 from kernel.db.concept_candidates import ConceptCandidateRepository
 from kernel.db.concepts import ConceptRepository
 from kernel.db.jobs import JobRepository
+from kernel.db.model_choices import ModelChoiceRepository
 from kernel.db.observations import ObservationRepository
 from kernel.db.session import session
 from kernel.db.sources import SourceRepository
@@ -79,12 +80,16 @@ async def _seed_verified_source(user_id):  # type: ignore[no-untyped-def]
 async def test_extract_claims_persists_claims_and_candidates(make_user, monkeypatch):
     user_id = await make_user()
     source, job = await _seed_verified_source(user_id)
+    async with session(user_id) as conn:
+        await ModelChoiceRepository(conn).save(user_id, "extraction", "gpt-6.2-sol")
+    used = []
     monkeypatch.setattr(
         "worker.tasks.extract_claims.get_claim_extractor",
-        lambda settings: FakeExtractor(),
+        lambda settings: used.append(settings.openai_extraction_model) or FakeExtractor(),
     )
 
     await _extract_claims(str(source.id), str(user_id), str(job.id))
+    assert used == ["gpt-6.2-sol"]
 
     async with session(user_id) as conn:
         claims = await ClaimRepository(conn).list(source_id=source.id)

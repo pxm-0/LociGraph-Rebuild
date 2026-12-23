@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
@@ -14,6 +15,7 @@ from pydantic import BaseModel
 from backend.app.api.contradictions import maybe_enqueue_revision_synthesis
 from backend.app.auth.dependencies import get_current_user
 from kernel.ai.custodian import CustodianSettings, ToolCallRecord, get_custodian
+from kernel.ai.model_choice import model_for
 from kernel.custodian_logging import (
     LoggedItemNotResolvable,
     accept_logged_item,
@@ -82,7 +84,7 @@ async def create_custodian_session(
     async with session(user_id) as conn:
         created = await CustodianRepository(conn).create_session(
             user_id=user_id,
-            model=settings.openai_custodian_model,
+            model=await model_for(conn, "custodian", settings.openai_custodian_model),
             provider=settings.active_ai_provider,
             title=body.title,
         )
@@ -205,7 +207,15 @@ async def _generate_and_persist(
                 for m in await repo.list_messages(session_id)
                 if m.role in ("user", "assistant")
             ]
-            custodian = get_custodian()
+            settings = CustodianSettings.from_env()
+            custodian = get_custodian(
+                replace(
+                    settings,
+                    openai_custodian_model=await model_for(
+                        conn, "custodian", settings.openai_custodian_model
+                    ),
+                )
+            )
 
             async def on_token(delta: str) -> None:
                 await queue.put({"event": "token", "data": {"delta": delta}})

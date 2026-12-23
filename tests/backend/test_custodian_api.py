@@ -76,9 +76,14 @@ async def test_send_message_streams_tokens_and_persists_reply(  # type: ignore[n
             ],
         )
     )
-    monkeypatch.setattr("backend.app.api.custodian.get_custodian", lambda: fake)
+    used = []
+    monkeypatch.setattr(
+        "backend.app.api.custodian.get_custodian",
+        lambda settings: used.append(settings.openai_custodian_model) or fake,
+    )
 
     await _login(client)
+    await client.put("/settings/models/custodian", json={"model": "gpt-6.2-sol"})
     created = await client.post("/custodian/sessions", json={})
     session_id = created.json()["id"]
 
@@ -88,6 +93,7 @@ async def test_send_message_streams_tokens_and_persists_reply(  # type: ignore[n
         events = await _drain_sse(response)
 
     assert ("done", {}) in events
+    assert used == ["gpt-6.2-sol"]
     assert any(e == "tool_call" and d["tool_name"] == "search_archive" for e, d in events)
     assert any(e == "token" for e, _ in events)
 
@@ -119,7 +125,7 @@ async def test_send_message_409s_once_message_cap_is_hit(  # type: ignore[no-unt
 ):
     monkeypatch.setenv("CUSTODIAN_MAX_MESSAGES_PER_SESSION", "1")
     fake = FakeCustodian(CustodianReply(content="ok", tool_calls=[]))
-    monkeypatch.setattr("backend.app.api.custodian.get_custodian", lambda: fake)
+    monkeypatch.setattr("backend.app.api.custodian.get_custodian", lambda settings: fake)
 
     await _login(client)
     created = await client.post("/custodian/sessions", json={})
@@ -171,7 +177,7 @@ async def test_message_id_is_backfilled_onto_the_logged_item(  # type: ignore[no
             content={"content": "Remember this."},
         )
     fake = FakeCustodianWithProposal(json.dumps({"proposal_id": str(item.id), "status": "proposed"}))
-    monkeypatch.setattr("backend.app.api.custodian.get_custodian", lambda: fake)
+    monkeypatch.setattr("backend.app.api.custodian.get_custodian", lambda settings: fake)
 
     await _login(client)
     async with client.stream(
@@ -387,7 +393,7 @@ async def test_generate_and_persist_completes_even_when_nothing_drains_the_queue
     from backend.app.api.custodian import _generate_and_persist
 
     fake = FakeCustodian(CustodianReply(content="Hello there.", tool_calls=[]))
-    monkeypatch.setattr("backend.app.api.custodian.get_custodian", lambda: fake)
+    monkeypatch.setattr("backend.app.api.custodian.get_custodian", lambda settings: fake)
 
     async with session(seeded_user) as conn:
         custodian_session = await CustodianRepository(conn).create_session(

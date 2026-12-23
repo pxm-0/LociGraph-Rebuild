@@ -9,6 +9,7 @@ from kernel.db.concept_candidates import ConceptCandidateRepository
 from kernel.db.concepts import ConceptRepository
 from kernel.db.contradictions import ContradictionRepository
 from kernel.db.jobs import JobRepository
+from kernel.db.model_choices import ModelChoiceRepository
 from kernel.db.observations import ObservationRepository
 from kernel.db.revisions import RevisionRepository
 from kernel.db.session import session
@@ -113,11 +114,16 @@ async def test_create_revision_synthesizes_and_updates_concept(make_user, monkey
     user_id = await make_user()
     concept, contradiction, job = await _seed_contradiction(user_id)
     fake = FakeSynthesizer()
+    async with session(user_id) as conn:
+        await ModelChoiceRepository(conn).save(user_id, "revision", "gpt-6.2-sol")
+    used = []
     monkeypatch.setattr(
-        "worker.tasks.create_revision.get_revision_synthesizer", lambda settings: fake
+        "worker.tasks.create_revision.get_revision_synthesizer",
+        lambda settings: used.append(settings.openai_revision_model) or fake,
     )
 
     await _create_revision(str(contradiction.id), str(user_id), str(job.id))
+    assert used == ["gpt-6.2-sol"]
 
     async with session(user_id) as conn:
         updated_concept = await ConceptRepository(conn).get(concept.id)

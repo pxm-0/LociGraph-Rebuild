@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import Any
 
 import dramatiq
 
+from kernel.ai.model_choice import model_for
 from kernel.ai.revision_synthesis import RevisionSynthesisSettings, get_revision_synthesizer
 from kernel.db.claims import ClaimRepository
 from kernel.db.concepts import ConceptRepository
@@ -25,6 +27,12 @@ async def _create_revision(contradiction_id: str, user_id: str, job_id: str) -> 
     settings = RevisionSynthesisSettings.from_env()
     async with session(user_id) as conn:
         await JobRepository(conn).mark_running(job_id)
+        settings = replace(
+            settings,
+            openai_revision_model=await model_for(
+                conn, "revision", settings.openai_revision_model
+            ),
+        )
         contradiction = await ContradictionRepository(conn).get(contradiction_id)
         if contradiction is None:
             raise ValueError(f"contradiction {contradiction_id} not found")
